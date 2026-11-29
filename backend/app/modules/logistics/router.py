@@ -1,14 +1,14 @@
 import uuid
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from pymongo.asynchronous.database import AsyncDatabase
 
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
-from app.db.session import get_db
+from app.db import collections
+from app.db.mongo import get_db
 from app.modules.auth.dependencies import get_current_user, get_optional_current_user
 from app.modules.listings.models import ListingStatus, ProduceListing
 from app.modules.logistics.economics import (
@@ -17,8 +17,7 @@ from app.modules.logistics.economics import (
 )
 from app.modules.logistics.models import TransportQuote
 from app.modules.logistics.routing import resolve_route_with_cache
-from app.modules.orders.models import Order
-from app.modules.users.models import AssistedAccessRelationship, BuyerProfile, User, UserRole
+from app.modules.users.models import BuyerProfile, User, UserRole
 
 router = APIRouter(prefix="/logistics", tags=["logistics"])
 
@@ -67,13 +66,16 @@ class MapPointResponse(BaseModel):
     response_model=TransportQuoteResponse,
     summary="Calculate route distance, travel estimate, and transport economics",
 )
-def create_transport_quote(
+async def create_transport_quote(
     payload: TransportQuoteRequest,
     current_user: Annotated[User, Depends(get_current_user)],
-    db: Annotated[Session, Depends(get_db)],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> TransportQuoteResponse:
-    listing = db.scalar(select(ProduceListing).where(ProduceListing.id == payload.listing_id))
+    listing_doc = await db[collections.PRODUCE_LISTINGS].find_one(
+        {"_id": str(payload.listing_id)}
+    )
+    listing = ProduceListing.from_mongo(listing_doc)
     if listing is None:
         raise AppError(
             code="listing_not_found",
@@ -87,9 +89,10 @@ def create_transport_quote(
     dest_lat = payload.dest_latitude
     dest_lon = payload.dest_longitude
     if dest_lat is None or dest_lon is None:
-        buyer_profile = db.scalar(
-            select(BuyerProfile).where(BuyerProfile.user_id == current_user.id)
+        buyer_doc = await db[collections.BUYER_PROFILES].find_one(
+            {"user_id": str(current_user.id)}
         )
+        buyer_profile = BuyerProfile.from_mongo(buyer_doc)
         if (
             buyer_profile
             and buyer_profile.latitude is not None
@@ -101,7 +104,7 @@ def create_transport_quote(
             dest_lat = 16.5062
             dest_lon = 80.6480
 
-    route = resolve_route_with_cache(
+    route = await resolve_route_with_cache(
         db,
         origin_lat=origin_lat,
         origin_lon=origin_lon,
@@ -133,9 +136,7 @@ def create_transport_quote(
         farmer_paid_cost_paise=econ.farmer_paid_cost_paise,
         provider_name=route.provider_name,
     )
-    db.add(quote)
-    db.commit()
-    db.refresh(quote)
+    await db[collections.TRANSPORT_QUOTES].insert_one(quote.to_mongo())
 
     return TransportQuoteResponse(
         quote_id=quote.id,
@@ -162,46 +163,49 @@ def create_transport_quote(
     response_model=list[MapPointResponse],
     summary="List approximate produce map points (precise coords only for authorized participants)",
 )
-def get_map_points(
-    db: Annotated[Session, Depends(get_db)],
+async def get_map_points(
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
     current_user: Annotated[User | None, Depends(get_optional_current_user)] = None,
 ) -> list[MapPointResponse]:
-    listings = db.scalars(
-        select(ProduceListing).where(
-            ProduceListing.status.in_(
-                [
-                    ListingStatus.ACTIVE,
-                    ListingStatus.PARTIALLY_ALLOCATED,
-                    ListingStatus.FULLY_ALLOCATED,
+    docs = await db[collections.PRODUCE_LISTINGS].find(
+        {
+            "status": {
+                "$in": [
+                    ListingStatus.ACTIVE.value,
+                    ListingStatus.PARTIALLY_ALLOCATED.value,
+                    ListingStatus.FULLY_ALLOCATED.value,
                 ]
-            )
-        )
-    ).all()
+            }
+        }
+    ).to_list(length=200)
+    listings = [
+        item for doc in docs if (item := ProduceListing.from_mongo(doc)) is not None
+    ]
 
     authorized_farmer_ids: set[uuid.UUID] = set()
     authorized_listing_ids: set[uuid.UUID] = set()
     if current_user is not None and listings:
         if current_user.role == UserRole.OPERATOR:
-            farmer_ids = {item.farmer_id for item in listings}
-            authorized_farmer_ids = set(
-                db.scalars(
-                    select(AssistedAccessRelationship.farmer_id).where(
-                        AssistedAccessRelationship.operator_id == current_user.id,
-                        AssistedAccessRelationship.farmer_id.in_(farmer_ids),
-                        AssistedAccessRelationship.is_active.is_(True),
-                    )
-                ).all()
-            )
+            farmer_ids = [str(item.farmer_id) for item in listings]
+            rel_docs = await db[collections.ASSISTED_ACCESS_RELATIONSHIPS].find(
+                {
+                    "operator_id": str(current_user.id),
+                    "farmer_id": {"$in": farmer_ids},
+                    "is_active": True,
+                },
+                {"farmer_id": 1},
+            ).to_list(length=500)
+            authorized_farmer_ids = {uuid.UUID(d["farmer_id"]) for d in rel_docs}
         elif current_user.role == UserRole.BUYER:
-            listing_ids = [item.id for item in listings]
-            authorized_listing_ids = set(
-                db.scalars(
-                    select(Order.listing_id).where(
-                        Order.listing_id.in_(listing_ids),
-                        Order.buyer_id == current_user.id,
-                    )
-                ).all()
-            )
+            listing_ids = [str(item.id) for item in listings]
+            order_docs = await db[collections.ORDERS].find(
+                {
+                    "listing_id": {"$in": listing_ids},
+                    "buyer_id": str(current_user.id),
+                },
+                {"listing_id": 1},
+            ).to_list(length=500)
+            authorized_listing_ids = {uuid.UUID(d["listing_id"]) for d in order_docs}
 
     points: list[MapPointResponse] = []
     for item in listings:

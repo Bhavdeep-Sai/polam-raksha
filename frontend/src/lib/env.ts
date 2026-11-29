@@ -3,7 +3,7 @@ import { z } from "zod";
 const envSchema = z.object({
   VITE_API_BASE_URL: z.string().url().default("http://localhost:8000"),
   VITE_WS_BASE_URL: z.string().min(1).default("ws://localhost:8000"),
-  VITE_DEFAULT_LOCALE: z.enum(["en", "te"]).default("te"),
+  VITE_DEFAULT_LOCALE: z.enum(["en", "te", "hi", "ta"]).default("te"),
 });
 
 const parsed = envSchema.safeParse({

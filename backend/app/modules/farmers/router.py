@@ -1,13 +1,13 @@
 import uuid
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request, status
 from pydantic import BaseModel
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from pymongo.asynchronous.database import AsyncDatabase
 
 from app.core.errors import AppError
-from app.db.session import get_db
+from app.db import collections
+from app.db.mongo import get_db
 from app.modules.auth.dependencies import (
     authorize_farmer_access,
     get_current_user,
@@ -43,14 +43,14 @@ class FarmerPrivateProfileResponse(BaseModel):
     status_code=status.HTTP_201_CREATED,
     summary="Register a farmer via an authorized operator with recorded consent",
 )
-def create_assisted_farmer(
+async def create_assisted_farmer(
     payload: AssistedFarmerOnboardRequest,
     request: Request,
     operator: Annotated[User, Depends(require_roles(UserRole.OPERATOR))],
-    db: Annotated[Session, Depends(get_db)],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
 ) -> AssistedFarmerSummary:
     ip = request.client.host if request.client else None
-    return onboard_farmer_assisted(
+    return await onboard_farmer_assisted(
         db,
         operator=operator,
         payload=payload,
@@ -63,11 +63,11 @@ def create_assisted_farmer(
     response_model=OperatorAssistedOverviewResponse,
     summary="List farmers assigned to the current operator and assisted audit history",
 )
-def list_assisted_farmers(
+async def list_assisted_farmers(
     operator: Annotated[User, Depends(require_roles(UserRole.OPERATOR))],
-    db: Annotated[Session, Depends(get_db)],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
 ) -> OperatorAssistedOverviewResponse:
-    return get_operator_assisted_overview(db, operator=operator)
+    return await get_operator_assisted_overview(db, operator=operator)
 
 
 @router.get(
@@ -75,14 +75,17 @@ def list_assisted_farmers(
     response_model=FarmerPrivateProfileResponse,
     summary="Get private farmer profile (farmer owner or assigned operator only)",
 )
-def get_farmer_private_profile(
+async def get_farmer_private_profile(
     farmer_id: uuid.UUID,
     request: Request,
     current_user: Annotated[User, Depends(get_current_user)],
-    db: Annotated[Session, Depends(get_db)],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
 ) -> FarmerPrivateProfileResponse:
-    farmer = authorize_farmer_access(farmer_id=farmer_id, current_user=current_user, db=db)
-    profile = db.scalar(select(FarmerProfile).where(FarmerProfile.user_id == farmer.id))
+    farmer = await authorize_farmer_access(
+        farmer_id=farmer_id, current_user=current_user, db=db
+    )
+    profile_doc = await db[collections.FARMER_PROFILES].find_one({"user_id": str(farmer.id)})
+    profile = FarmerProfile.from_mongo(profile_doc)
     if profile is None:
         raise AppError(
             code="farmer_profile_not_found",
@@ -91,7 +94,7 @@ def get_farmer_private_profile(
         )
 
     if current_user.role == UserRole.OPERATOR:
-        record_audit_event(
+        await record_audit_event(
             db,
             actor_user_id=current_user.id,
             acting_as_farmer_id=farmer.id,
@@ -100,7 +103,6 @@ def get_farmer_private_profile(
             resource_id=str(profile.id),
             ip_address=request.client.host if request.client else None,
         )
-        db.commit()
 
     return FarmerPrivateProfileResponse(
         farmer_id=farmer.id,

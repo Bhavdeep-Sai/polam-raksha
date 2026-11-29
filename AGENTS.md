@@ -23,8 +23,8 @@ Use a **modular monolith** architecture with:
 - **Frontend:** React, TypeScript, and Vite
 - **UI & Styling:** Tailwind CSS and shadcn/ui design system
 - **Backend:** FastAPI (Python)
-- **Database:** PostgreSQL as the only primary database
-- **ORM & Migrations:** SQLAlchemy 2 ORM and Alembic migrations
+- **Database:** MongoDB (replica set) as the only primary database
+- **Driver, Validation & Migrations:** Official PyMongo Async (`pymongo.AsyncMongoClient`), Pydantic v2 typed document models, and versioned MongoDB schema/index initialization scripts (`app.db.migrations`)
 - **Authentication:** JWT authentication with Argon2 password hashing
 - **Real-time:** Native WebSockets for real-time auction updates
 - **Optimization:** Google OR-Tools CP-SAT for constrained allocation

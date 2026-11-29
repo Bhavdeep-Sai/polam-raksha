@@ -1,17 +1,18 @@
+import re
 from collections import defaultdict
 from datetime import UTC, date, datetime, time
+from typing import Any
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from pymongo.asynchronous.database import AsyncDatabase
 
-from app.modules.allocation.models import Allocation, AllocationRun
+from app.db import collections
+from app.modules.allocation.models import Allocation
 from app.modules.analytics.schemas import (
     CropImpactPoint,
     DailyImpactPoint,
     ImpactAnalyticsResponse,
     ImpactMetricsSummary,
 )
-from app.modules.auctions.models import Auction
 from app.modules.listings.models import CropCatalog, ProduceListing
 from app.modules.orders.models import CollectionRecord, Order, OrderStatus
 from app.shared.time import IST_TIMEZONE, to_ist
@@ -33,8 +34,8 @@ def _ist_date_bounds_to_utc(
     return start_utc, end_utc
 
 
-def _compute_summary(
-    db: Session,
+async def _compute_summary(
+    db: AsyncDatabase[dict[str, Any]],
     *,
     is_simulated: bool,
     start_utc: datetime | None,
@@ -42,7 +43,12 @@ def _compute_summary(
     crop_code: str | None,
     location: str | None,
 ) -> tuple[ImpactMetricsSummary, list[ProduceListing], list[Order], dict[str, CropCatalog]]:
-    crops = {str(c.id): c for c in db.scalars(select(CropCatalog)).all()}
+    crop_docs = await db[collections.CROP_CATALOG].find({}).to_list(length=200)
+    crops = {
+        str(c.id): c
+        for doc in crop_docs
+        if (c := CropCatalog.from_mongo(doc)) is not None
+    }
     target_crop_id: str | None = None
     if crop_code:
         for cid, c in crops.items():
@@ -50,24 +56,34 @@ def _compute_summary(
                 target_crop_id = cid
                 break
 
-    listing_stmt = select(ProduceListing).where(ProduceListing.is_simulated.is_(is_simulated))
-    if start_utc is not None:
-        listing_stmt = listing_stmt.where(ProduceListing.created_at >= start_utc)
-    if end_utc is not None:
-        listing_stmt = listing_stmt.where(ProduceListing.created_at <= end_utc)
-    if target_crop_id is not None:
-        listing_stmt = listing_stmt.where(ProduceListing.crop_id == crops[target_crop_id].id)
-    elif crop_code:
-        # Non-existent crop code -> empty result
-        listing_stmt = listing_stmt.where(ProduceListing.id.is_(None))
-    if location:
-        listing_stmt = listing_stmt.where(
-            ProduceListing.approx_location_label.ilike(f"%{location.strip()}%")
-        )
+    listing_filter: dict[str, Any] = {"is_simulated": is_simulated}
+    if start_utc is not None or end_utc is not None:
+        created_range: dict[str, Any] = {}
+        if start_utc is not None:
+            created_range["$gte"] = start_utc
+        if end_utc is not None:
+            created_range["$lte"] = end_utc
+        listing_filter["created_at"] = created_range
 
-    listings = list(db.scalars(listing_stmt).all())
+    if target_crop_id is not None:
+        listing_filter["crop_id"] = target_crop_id
+    elif crop_code:
+        listing_filter["_id"] = "__non_existent__"
+
+    if location:
+        listing_filter["approx_location_label"] = {
+            "$regex": re.escape(location.strip()),
+            "$options": "i",
+        }
+
+    listing_docs = await db[collections.PRODUCE_LISTINGS].find(listing_filter).to_list(
+        length=2000
+    )
+    listings = [
+        item for doc in listing_docs if (item := ProduceListing.from_mongo(doc)) is not None
+    ]
     listing_map = {item.id: item for item in listings}
-    listing_ids = list(listing_map.keys())
+    listing_ids = [str(item.id) for item in listings]
 
     listed_grams = sum(item.total_quantity_grams for item in listings)
     unmatched_grams = sum(item.available_quantity_grams for item in listings)
@@ -103,33 +119,42 @@ def _compute_summary(
         )
         return empty, listings, [], crops
 
-    # Allocations tied to matching listings via auctions
-    alloc_rows = db.scalars(
-        select(Allocation)
-        .join(Auction, Allocation.auction_id == Auction.id)
-        .join(AllocationRun, Allocation.allocation_run_id == AllocationRun.id)
-        .where(
-            Auction.listing_id.in_(listing_ids),
-            AllocationRun.is_approved.is_(True),
-        )
-    ).all()
-    allocated_grams = sum(a.allocated_quantity_grams for a in alloc_rows)
+    auction_docs = await db[collections.AUCTIONS].find(
+        {"listing_id": {"$in": listing_ids}}, {"_id": 1}
+    ).to_list(length=2000)
+    auction_ids = [d["_id"] for d in auction_docs]
 
-    orders = list(
-        db.scalars(
-            select(Order).where(
-                Order.listing_id.in_(listing_ids),
-                Order.is_simulated.is_(is_simulated),
-            )
-        ).all()
-    )
-    order_ids = [o.id for o in orders]
+    allocated_grams = 0
+    if auction_ids:
+        approved_run_docs = await db[collections.ALLOCATION_RUNS].find(
+            {"auction_id": {"$in": auction_ids}, "is_approved": True},
+            {"_id": 1},
+        ).to_list(length=2000)
+        approved_run_ids = [d["_id"] for d in approved_run_docs]
+        if approved_run_ids:
+            alloc_docs = await db[collections.ALLOCATIONS].find(
+                {"allocation_run_id": {"$in": approved_run_ids}}
+            ).to_list(length=5000)
+            for doc in alloc_docs:
+                alloc = Allocation.from_mongo(doc)
+                if alloc is not None:
+                    allocated_grams += alloc.allocated_quantity_grams
+
+    order_docs = await db[collections.ORDERS].find(
+        {"listing_id": {"$in": listing_ids}, "is_simulated": is_simulated}
+    ).to_list(length=5000)
+    orders = [o for doc in order_docs if (o := Order.from_mongo(doc)) is not None]
+    order_ids = [str(o.id) for o in orders]
+
     collections_by_order: dict[object, CollectionRecord] = {}
     if order_ids:
-        for col in db.scalars(
-            select(CollectionRecord).where(CollectionRecord.order_id.in_(order_ids))
-        ).all():
-            collections_by_order[col.order_id] = col
+        col_docs = await db[collections.COLLECTION_RECORDS].find(
+            {"order_id": {"$in": order_ids}}
+        ).to_list(length=5000)
+        for doc in col_docs:
+            col = CollectionRecord.from_mongo(doc)
+            if col is not None:
+                collections_by_order[col.order_id] = col
 
     confirmed_grams = 0
     collected_grams = 0
@@ -187,10 +212,9 @@ def _compute_summary(
             qty = col_rec.collected_quantity_grams
             collected_grams += qty
             gross_paise += order.total_amount_paise
-            net_paise += max(0, order.total_amount_paise - order.transport_cost_paise)
+            net_paise += order.total_amount_paise
             reported_payment_paise += order.total_amount_paise
 
-            # Evidence-based waste rescue check
             at_risk_evidence = order.status == OrderStatus.RECOVERED or (
                 listing is not None
                 and listing.urgency_option in {"WITHIN_2H", "WITHIN_6H"}
@@ -242,8 +266,8 @@ def _compute_summary(
     return summary, listings, orders, crops
 
 
-def get_impact_analytics(
-    db: Session,
+async def get_impact_analytics(
+    db: AsyncDatabase[dict[str, Any]],
     *,
     start_date: date | None = None,
     end_date: date | None = None,
@@ -252,7 +276,7 @@ def get_impact_analytics(
     include_simulated: bool = False,
 ) -> ImpactAnalyticsResponse:
     start_utc, end_utc = _ist_date_bounds_to_utc(start_date, end_date)
-    prod_summary, prod_listings, prod_orders, crops = _compute_summary(
+    prod_summary, prod_listings, prod_orders, crops = await _compute_summary(
         db,
         is_simulated=False,
         start_utc=start_utc,
@@ -263,7 +287,7 @@ def get_impact_analytics(
 
     demo_summary: ImpactMetricsSummary | None = None
     if include_simulated:
-        demo_summary, _, _, _ = _compute_summary(
+        demo_summary, _, _, _ = await _compute_summary(
             db,
             is_simulated=True,
             start_utc=start_utc,
@@ -272,7 +296,6 @@ def get_impact_analytics(
             location=location,
         )
 
-    # Build daily series in IST from production listings & orders
     daily_listed: dict[str, int] = defaultdict(int)
     daily_allocated: dict[str, int] = defaultdict(int)
     daily_collected: dict[str, int] = defaultdict(int)

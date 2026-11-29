@@ -3,7 +3,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   apiClient,
   type AssistedFarmerOnboardRequest,
+  type CancelOrderRequest,
+  type CollectOrderRequest,
   type CreateListingRequest,
+  type DisputeOrderRequest,
+  type PaymentAckRequest,
   type PlaceBidRequest,
   type RegisterRequest,
   type ResolveDisputeRequest,
@@ -55,6 +59,10 @@ export const queryKeys = {
   farmers: {
     profile: (farmerId: string) => ["farmers", "profile", farmerId] as const,
     assisted: ["farmers", "assisted"] as const,
+  },
+  orders: {
+    mine: ["orders", "mine"] as const,
+    reliability: ["orders", "reliability", "me"] as const,
   },
 };
 
@@ -338,5 +346,76 @@ export function useImpactAnalyticsQuery(params: {
   return useQuery({
     queryKey: queryKeys.analytics.impact(params),
     queryFn: () => apiClient.getImpactAnalytics(params),
+  });
+}
+
+export function useMyOrdersQuery() {
+  return useQuery({
+    queryKey: queryKeys.orders.mine,
+    queryFn: apiClient.getMyOrders,
+  });
+}
+
+export function useMyReliabilityQuery() {
+  return useQuery({
+    queryKey: queryKeys.orders.reliability,
+    queryFn: apiClient.getMyReliability,
+  });
+}
+
+export function useConfirmOrderMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (orderId: string) => apiClient.confirmOrder(orderId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.orders.mine });
+    },
+  });
+}
+
+export function useCancelOrderMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ orderId, payload }: { orderId: string; payload: CancelOrderRequest }) =>
+      apiClient.cancelOrder(orderId, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.orders.mine });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.orders.reliability });
+      void queryClient.invalidateQueries({ queryKey: ["listings", "mine"] });
+    },
+  });
+}
+
+export function useCollectOrderMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ orderId, payload }: { orderId: string; payload: CollectOrderRequest }) =>
+      apiClient.collectOrder(orderId, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.orders.mine });
+      void queryClient.invalidateQueries({ queryKey: ["listings", "mine"] });
+    },
+  });
+}
+
+export function usePaymentAckMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ orderId, payload }: { orderId: string; payload: PaymentAckRequest }) =>
+      apiClient.acknowledgeOrderPayment(orderId, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.orders.mine });
+    },
+  });
+}
+
+export function useDisputeOrderMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ orderId, payload }: { orderId: string; payload: DisputeOrderRequest }) =>
+      apiClient.disputeOrder(orderId, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.orders.mine });
+    },
   });
 }

@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from app.modules.auctions.models import AuctionStatus
 
-TransportResponsibility = Literal["BUYER_PICKUP", "FARMER_DELIVERY", "SHARED"]
+TransportResponsibility = Literal["BUYER_PICKUP"]
 
 
 class PlaceBidRequest(BaseModel):
@@ -46,6 +46,12 @@ class BidRevisionPublicResponse(BaseModel):
 class AuctionDetailResponse(BaseModel):
     id: uuid.UUID
     listing_id: uuid.UUID
+    crop_id: uuid.UUID | None = None
+    crop_code: str | None = None
+    crop_name_en: str | None = None
+    crop_name_te: str | None = None
+    crop_name_hi: str | None = None
+    crop_name_ta: str | None = None
     status: AuctionStatus
     min_bid_paise_per_kg: int
     min_increment_paise_per_kg: int

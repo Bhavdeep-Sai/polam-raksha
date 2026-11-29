@@ -1,11 +1,11 @@
 import uuid
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request
-from sqlalchemy.orm import Session
+from pymongo.asynchronous.database import AsyncDatabase
 
 from app.core.config import Settings, get_settings
-from app.db.session import get_db
+from app.db.mongo import get_db
 from app.modules.admin.schemas import (
     AdminOperationalOverview,
     AdminUserSummary,
@@ -38,12 +38,12 @@ router = APIRouter(prefix="/admin", tags=["admin"])
     response_model=AdminOperationalOverview,
     summary="Get operational monitoring, worker, and external integration health",
 )
-def admin_overview(
+async def admin_overview(
     _admin: Annotated[User, Depends(require_roles(UserRole.ADMIN))],
-    db: Annotated[Session, Depends(get_db)],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> AdminOperationalOverview:
-    return get_operational_overview(db, settings=settings)
+    return await get_operational_overview(db, settings=settings)
 
 
 @router.get(
@@ -51,12 +51,12 @@ def admin_overview(
     response_model=list[AdminUserSummary],
     summary="List farmers, buyers, and operators",
 )
-def admin_list_users(
+async def admin_list_users(
     _admin: Annotated[User, Depends(require_roles(UserRole.ADMIN))],
-    db: Annotated[Session, Depends(get_db)],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
     role: Annotated[UserRole | None, Query()] = None,
 ) -> list[AdminUserSummary]:
-    return list_admin_users(db, role=role)
+    return await list_admin_users(db, role=role)
 
 
 @router.patch(
@@ -64,15 +64,15 @@ def admin_list_users(
     response_model=AdminUserSummary,
     summary="Activate or deactivate a user account (records audit event)",
 )
-def admin_update_user_status(
+async def admin_update_user_status(
     user_id: uuid.UUID,
     payload: UpdateUserStatusRequest,
     request: Request,
     admin: Annotated[User, Depends(require_roles(UserRole.ADMIN))],
-    db: Annotated[Session, Depends(get_db)],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
 ) -> AdminUserSummary:
     ip = request.client.host if request.client else None
-    return update_user_status(
+    return await update_user_status(
         db,
         admin=admin,
         target_user_id=user_id,
@@ -86,15 +86,15 @@ def admin_update_user_status(
     response_model=AdminUserSummary,
     summary="Review and update buyer verification status (records audit event)",
 )
-def admin_verify_buyer(
+async def admin_verify_buyer(
     buyer_id: uuid.UUID,
     payload: VerifyBuyerRequest,
     request: Request,
     admin: Annotated[User, Depends(require_roles(UserRole.ADMIN))],
-    db: Annotated[Session, Depends(get_db)],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
 ) -> AdminUserSummary:
     ip = request.client.host if request.client else None
-    return verify_buyer_profile(
+    return await verify_buyer_profile(
         db,
         admin=admin,
         buyer_user_id=buyer_id,
@@ -108,11 +108,11 @@ def admin_verify_buyer(
     response_model=list[OperatorPermissionSummary],
     summary="List operator assisted-access relationships",
 )
-def admin_list_operator_permissions(
+async def admin_list_operator_permissions(
     _admin: Annotated[User, Depends(require_roles(UserRole.ADMIN))],
-    db: Annotated[Session, Depends(get_db)],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
 ) -> list[OperatorPermissionSummary]:
-    return list_operator_permissions(db)
+    return await list_operator_permissions(db)
 
 
 @router.post(
@@ -120,14 +120,14 @@ def admin_list_operator_permissions(
     response_model=OperatorPermissionSummary,
     summary="Revoke an operator assisted-access relationship (records audit event)",
 )
-def admin_revoke_operator_permission(
+async def admin_revoke_operator_permission(
     relationship_id: uuid.UUID,
     request: Request,
     admin: Annotated[User, Depends(require_roles(UserRole.ADMIN))],
-    db: Annotated[Session, Depends(get_db)],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
 ) -> OperatorPermissionSummary:
     ip = request.client.host if request.client else None
-    return revoke_operator_permission(
+    return await revoke_operator_permission(
         db,
         admin=admin,
         relationship_id=relationship_id,
@@ -140,11 +140,11 @@ def admin_revoke_operator_permission(
     response_model=list[DisputeCaseSummary],
     summary="List dispute cases for review",
 )
-def admin_list_disputes(
+async def admin_list_disputes(
     _admin: Annotated[User, Depends(require_roles(UserRole.ADMIN))],
-    db: Annotated[Session, Depends(get_db)],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
 ) -> list[DisputeCaseSummary]:
-    return list_disputes(db)
+    return await list_disputes(db)
 
 
 @router.post(
@@ -152,15 +152,15 @@ def admin_list_disputes(
     response_model=DisputeCaseSummary,
     summary="Update or resolve a dispute case (records audit event)",
 )
-def admin_resolve_dispute(
+async def admin_resolve_dispute(
     dispute_id: uuid.UUID,
     payload: ResolveDisputeRequest,
     request: Request,
     admin: Annotated[User, Depends(require_roles(UserRole.ADMIN))],
-    db: Annotated[Session, Depends(get_db)],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
 ) -> DisputeCaseSummary:
     ip = request.client.host if request.client else None
-    return resolve_dispute(
+    return await resolve_dispute(
         db,
         admin=admin,
         dispute_id=dispute_id,
@@ -174,10 +174,10 @@ def admin_resolve_dispute(
     response_model=list[AuditEventSummary],
     summary="Explore immutable audit events",
 )
-def admin_audit_events(
+async def admin_audit_events(
     _admin: Annotated[User, Depends(require_roles(UserRole.ADMIN))],
-    db: Annotated[Session, Depends(get_db)],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
     action: Annotated[str | None, Query()] = None,
     resource_type: Annotated[str | None, Query()] = None,
 ) -> list[AuditEventSummary]:
-    return list_audit_events(db, action=action, resource_type=resource_type)
+    return await list_audit_events(db, action=action, resource_type=resource_type)

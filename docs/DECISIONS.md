@@ -5,12 +5,12 @@
 ---
 
 ## ADR-001: Modular Monolith Architecture
-- **Decision:** Build PolamRaksha as a single FastAPI modular monolith paired with a React/TypeScript/Vite SPA and PostgreSQL.
+- **Decision:** Build PolamRaksha as a single FastAPI modular monolith paired with a React/TypeScript/Vite SPA and MongoDB (replica set).
 - **Rationale:** Ensures ACID transactions across auctions, allocations, orders, and audit logs without distributed-system complexity. Explicitly avoids microservices, Redis, Kafka, Kubernetes, blockchain, and mandatory paid AI services.
 
-## ADR-002: PostgreSQL as the Only Primary Database
-- **Decision:** Use PostgreSQL with SQLAlchemy 2 ORM and Alembic migrations for all persistence, locking, and audit history.
-- **Rationale:** Provides strong relational constraints, row-level locking (`SELECT ... FOR UPDATE`) to prevent race conditions and overselling, and transactional integrity for financial and inventory state.
+## ADR-002: MongoDB Replica Set as the Only Primary Database
+- **Decision:** Use MongoDB (replica set) with the official PyMongo Async driver (`pymongo.AsyncMongoClient`), Pydantic v2 typed document models, JSON Schema collection validators, and versioned index/schema initialization (`app.db.migrations`).
+- **Rationale:** Supports multi-document ACID transactions (`session.with_transaction`) for auction closure, allocation commitment, order creation, and cancellation recovery, while providing atomic conditional updates (`available_quantity_grams >= qty`), optimistic concurrency control via document `version` fields, and seamless local Docker Compose or MongoDB Atlas deployment.
 
 ## ADR-003: Integer Units (Paise & Grams) and UTC/IST Time Convention
 - **Decision:** Store and compute all monetary values in integer paise and all produce weights in integer grams. Store all timestamps as timezone-aware UTC and render in IST for users.

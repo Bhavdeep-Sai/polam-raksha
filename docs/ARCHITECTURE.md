@@ -1,6 +1,6 @@
 # Architecture — PolamRaksha (పొలంరక్ష)
 
-> **Status:** Phase 3 (Frontend Design System & Application Shell) complete.
+> **Status:** MongoDB Replica Set + PyMongo Async Architecture active.
 
 ---
 
@@ -12,36 +12,32 @@ PolamRaksha is a **modular monolith** designed for transactional consistency, st
 
 | Layer | Technology |
 | --- | --- |
-| Frontend | React 18, TypeScript (strict), Vite 6, Tailwind CSS v4, TanStack Query, i18next (`te`/`en`) |
+| Frontend | React 18, TypeScript (strict), Vite 6, Tailwind CSS v4, TanStack Query, i18next (`te`/`en`/`hi`/`ta`) |
 | API Contract Sync | `openapi-typescript` generated from FastAPI `openapi.json` |
 | Backend | FastAPI (Python 3.12, strict type annotations) |
-| ORM & Migrations | SQLAlchemy 2, Alembic (`20261126_0001_initial_schema`), `psycopg[binary]` |
-| Primary Database | PostgreSQL 16 (only primary datastore) |
-| Auth & Security | `pyjwt[crypto]` (short-lived access JWT), `argon2-cffi` (passwords & keypad PINs), HttpOnly refresh cookies + CSRF protection |
-| Optimization (ready) | Google OR-Tools CP-SAT |
-| Testing & Quality | Pytest, Ruff, Mypy (backend); Vitest, Testing Library, TypeScript, Playwright (frontend) |
+| Driver, Validation & Migrations | Official PyMongo Async (`pymongo.AsyncMongoClient`), Pydantic v2 document models, versioned `app.db.migrations` |
+| Primary Database | MongoDB 7 Replica Set (`rs0` locally via Docker Compose, or MongoDB Atlas via `MONGODB_URI`) |
+| Auth & Security | `pyjwt[crypto]` (short-lived access JWT), `argon2-cffi` (keypad PINs & OTPs), HttpOnly refresh cookies + CSRF protection |
+| Optimization | Google OR-Tools CP-SAT |
+| Testing & Quality | Pytest + Pytest-Asyncio, Ruff, Mypy (backend); Vitest, Testing Library, TypeScript, Playwright (frontend) |
 
 ---
 
-## 2. Implemented Backend Modules & Schema
+## 2. Implemented Backend Modules & Collections
 
 ### Core & Database
-- `backend/app/core/config.py`: Validated Pydantic `Settings` (JWT lifetimes, PIN lockout thresholds, cookie security, CORS).
+- `backend/app/core/config.py`: Validated Pydantic `Settings` (`MONGODB_URI`, `MONGODB_DB`, JWT lifetimes, PIN lockout thresholds, cookie security, CORS).
 - `backend/app/core/security.py`: Argon2id hashing/verification (`hash_secret`, `verify_secret`), SHA-256 refresh token hashing, opaque token generation, JWT creation/decoding.
-- `backend/app/db/models.py`: Central model registry for Alembic metadata discovery across all 21 normalized tables.
+- `backend/app/db/mongo.py`: Centralized `AsyncMongoClient` connection manager (UTC `tz_aware=True`), FastAPI `get_db` dependency, `check_db_connection`, and `run_in_transaction` helper.
+- `backend/app/db/document.py`: `MongoDocument` Pydantic base class, `atomic_update_with_version` (optimistic concurrency control), `atomic_reserve_inventory`, and `atomic_release_inventory`.
+- `backend/app/db/migrations.py`: Versioned MongoDB schema validation (`$jsonSchema`) and unique/compound index initialization tracked in `schema_migrations`.
 
-### Normalized Relational Schema (`20261126_0001_initial_schema`)
-- **Identity & Access (`users`):** `User` (`FARMER`, `BUYER`, `OPERATOR`, `ADMIN`), `RefreshToken` (family-tracked rotation), `FarmerProfile`, `BuyerProfile`, `AssistedAccessRelationship`.
-- **Catalog & Inventory (`listings`):** `CropCatalog`, `ProduceListing` with database-level `CheckConstraint`s preventing negative quantities, invalid prices, invalid deadlines, and ensuring `available_quantity_grams + reserved_quantity_grams + collected_quantity_grams <= total_quantity_grams`.
-- **Auctions & Allocation (`auctions`, `allocation`):** `Auction`, `BidRevision`, `AllocationRun`, `Allocation`.
-- **Orders & Logistics (`orders`, `logistics`):** `Order`, `CollectionRecord`, `TransportQuote`.
-- **Reliability, Channels & System (`reliability`, `notifications`, `ivr`, `system`):** `BuyerReliabilityEvent`, `Notification`, `IvrSession`, `ScheduledJob`, `TransactionalOutboxEvent`, `AuditEvent`, `IdempotencyRecord`.
-
-### Implemented Application Services & Routers
-- `backend/app/modules/auth/`: Registration, password login, keypad phone+PIN login with lockout, refresh-token rotation with reuse detection, logout, `/me`, RBAC (`require_roles`), and farmer ownership/assisted-access authorization (`authorize_farmer_access`).
-- `backend/app/modules/farmers/`: Private farmer PII profile endpoint (`/api/v1/farmers/{farmer_id}/profile`) restricted to owner farmer or explicitly assigned active operator (with audit logging).
-- `backend/app/modules/listings/`: Public approximate-location listing view (`GET /api/v1/listings`) and farmer/assigned-operator listing creation & update (`POST`/`PATCH`).
-- `backend/scripts/seed_demo.py`: Explicitly enabled non-production demo seeder with Telugu/English crops and clearly labelled simulated records.
+### MongoDB Collections (`0001_initial_mongodb_collections_and_indexes`)
+- **Identity & Access:** `users`, `refresh_tokens`, `farmer_profiles`, `buyer_profiles`, `assisted_access_relationships`, `phone_otp_challenges`.
+- **Catalog & Inventory:** `crop_catalog`, `produce_listings` (with strict JSON Schema validation for positive quantities/prices, `version` field, and atomic conditional inventory updates).
+- **Auctions & Allocation:** `auctions`, `bid_revisions` (immutable, unique `(auction_id, buyer_id, revision_number)` and `(auction_id, buyer_id, idempotency_key)`), `allocation_runs`, `allocations`.
+- **Orders & Logistics:** `orders`, `collection_records`, `dispute_cases`, `transport_quotes`, `road_distance_cache`.
+- **Reliability, Channels & System:** `buyer_reliability_events`, `notifications`, `ivr_sessions`, `market_reference_prices`, `scheduled_jobs` (atomic claiming + lease expiry + retries), `transactional_outbox_events`, `audit_events`, `idempotency_records`, `schema_migrations`.
 
 ---
 

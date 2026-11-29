@@ -14,6 +14,7 @@ import { Card } from "@/components/ui/card";
 import { useAuctionDetailQuery, usePlaceBidMutation } from "@/hooks/queries";
 import { useAuctionWebSocket } from "@/hooks/useAuctionWebSocket";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
+import { getLocalizedCropName } from "@/lib/crop";
 import { formatIstDateTime } from "@/lib/format";
 import { ApiError, type BidRevisionPublicResponse } from "@/services/api";
 
@@ -48,6 +49,9 @@ export function LiveAuctionView({ auctionId }: LiveAuctionViewProps) {
     bidPricePaisePerKg: number;
     requestedQuantityGrams: number;
     minAcceptableGrams: number;
+    collectionHoursFromNow: number;
+    standbyHoursFromNow: number;
+    estimatedTransportCostPaise: number;
   }) => {
     setBidError(null);
     if (!isOnline) {
@@ -61,15 +65,26 @@ export function LiveAuctionView({ auctionId }: LiveAuctionViewProps) {
         ? crypto.randomUUID()
         : `bid-${Date.now()}`;
 
+    const deadlineMs = new Date(auction.spoilage_deadline_at).getTime();
+    const nowMs = Date.now();
+    const safeCollectionMs = Math.min(
+      deadlineMs,
+      nowMs + values.collectionHoursFromNow * 3600 * 1000,
+    );
+    const safeStandbyMs = Math.min(
+      deadlineMs,
+      nowMs + values.standbyHoursFromNow * 3600 * 1000,
+    );
+
     try {
       await placeBidMutation.mutateAsync({
         bid_price_paise_per_kg: values.bidPricePaisePerKg,
         requested_quantity_grams: values.requestedQuantityGrams,
         min_acceptable_grams: values.minAcceptableGrams,
-        estimated_collection_at: auction.spoilage_deadline_at,
+        estimated_collection_at: new Date(Math.max(nowMs + 60_000, safeCollectionMs)).toISOString(),
         transport_responsibility: "BUYER_PICKUP",
-        estimated_transport_cost_paise: 0,
-        standby_until: auction.spoilage_deadline_at,
+        estimated_transport_cost_paise: values.estimatedTransportCostPaise,
+        standby_until: new Date(Math.max(nowMs + 60_000, safeStandbyMs)).toISOString(),
         idempotency_key: idempotencyKey,
       });
     } catch (err) {
@@ -117,7 +132,7 @@ export function LiveAuctionView({ auctionId }: LiveAuctionViewProps) {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-xl font-bold text-brand-ink">
-              {auction.approx_location_label}
+              {getLocalizedCropName(auction, i18n.language)} — {auction.approx_location_label}
             </h2>
             <p className="text-xs text-brand-ink-muted">
               {t("auction.serverSyncedCountdown")}

@@ -1,22 +1,26 @@
 services:
-  postgres:
-    image: postgres:16-alpine
-    container_name: polamraksha-postgres
+  mongo:
+    image: mongo:7
+    container_name: polamraksha-mongo
     restart: unless-stopped
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:-polamraksha}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-polamraksha_dev_pass}
-      POSTGRES_DB: ${POSTGRES_DB:-polamraksha}
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "${MONGODB_PORT:-27018}:27017"
     volumes:
-      - polamraksha_pgdata:/var/lib/postgresql/data
-      - ./infrastructure/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - polamraksha_mongodata:/data/db
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-polamraksha} -d ${POSTGRES_DB:-polamraksha}"]
+      test:
+        [
+          "CMD",
+          "mongosh",
+          "--quiet",
+          "--eval",
+          "try { rs.status().ok } catch (e) { rs.initiate({_id: 'rs0', members: [{_id: 0, host: 'mongo:27017'}]}).ok }",
+        ]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 15
+      start_period: 5s
 
   backend:
     build:
@@ -27,12 +31,12 @@ services:
     env_file:
       - .env
     environment:
-      POSTGRES_HOST: postgres
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-polamraksha}:${POSTGRES_PASSWORD:-polamraksha_dev_pass}@postgres:5432/${POSTGRES_DB:-polamraksha}
+      MONGODB_URI: mongodb://mongo:27017/polamraksha?replicaSet=rs0
+      MONGODB_DB: ${MONGODB_DB:-polamraksha}
     ports:
       - "8000:8000"
     depends_on:
-      postgres:
+      mongo:
         condition: service_healthy
     volumes:
       - ./backend:/app
@@ -52,10 +56,10 @@ services:
     env_file:
       - .env
     environment:
-      POSTGRES_HOST: postgres
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-polamraksha}:${POSTGRES_PASSWORD:-polamraksha_dev_pass}@postgres:5432/${POSTGRES_DB:-polamraksha}
+      MONGODB_URI: mongodb://mongo:27017/polamraksha?replicaSet=rs0
+      MONGODB_DB: ${MONGODB_DB:-polamraksha}
     depends_on:
-      postgres:
+      mongo:
         condition: service_healthy
     volumes:
       - ./backend:/app
@@ -80,5 +84,4 @@ services:
       - /app/node_modules
 
 volumes:
-  polamraksha_pgdata:
-
+  polamraksha_mongodata:

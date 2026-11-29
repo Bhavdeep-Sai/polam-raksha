@@ -13,12 +13,13 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { LoadingSkeleton } from "@/components/common/LoadingSkeleton";
 import { ProduceCard } from "@/components/common/ProduceCard";
+import { getLocalizedCropName } from "@/lib/crop";
 import { VoicePrompt } from "@/components/common/VoicePrompt";
 import { Card } from "@/components/ui/card";
 import { usePublicListingsQuery } from "@/hooks/queries";
 
 export function LandingPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const listingsQuery = usePublicListingsQuery();
 
   return (
@@ -149,7 +150,7 @@ export function LandingPage() {
             {listingsQuery.data.map((item) => (
               <ProduceCard
                 key={item.id}
-                title={`Crop #${item.crop_id.slice(0, 6)}`}
+                title={getLocalizedCropName(item, i18n.language)}
                 status={item.status}
                 availableGrams={item.available_quantity_grams}
                 floorPricePaisePerKg={item.floor_price_paise_per_kg}

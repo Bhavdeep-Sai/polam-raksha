@@ -7,14 +7,19 @@ import { AccessibleFormField } from "@/components/common/AccessibleFormField";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-const bidSchema = z.object({
-  bidPriceRupeesPerKg: z.coerce.number().positive(),
-  requestedKg: z.coerce.number().positive(),
-  minAcceptableKg: z.coerce.number().positive(),
-}).refine((val) => val.minAcceptableKg <= val.requestedKg, {
-  path: ["minAcceptableKg"],
-  message: "Minimum acceptable quantity cannot exceed requested quantity",
-});
+const bidSchema = z
+  .object({
+    bidPriceRupeesPerKg: z.coerce.number().positive(),
+    requestedKg: z.coerce.number().positive(),
+    minAcceptableKg: z.coerce.number().positive(),
+    collectionHoursFromNow: z.coerce.number().min(0.5).max(168),
+    standbyHoursFromNow: z.coerce.number().min(0.5).max(168),
+    estimatedTransportRupees: z.coerce.number().min(0).default(0),
+  })
+  .refine((val) => val.minAcceptableKg <= val.requestedKg, {
+    path: ["minAcceptableKg"],
+    message: "Minimum acceptable quantity cannot exceed requested quantity",
+  });
 
 export type BidFormValues = z.infer<typeof bidSchema>;
 
@@ -25,6 +30,9 @@ interface BidFormProps {
     bidPricePaisePerKg: number;
     requestedQuantityGrams: number;
     minAcceptableGrams: number;
+    collectionHoursFromNow: number;
+    standbyHoursFromNow: number;
+    estimatedTransportCostPaise: number;
   }) => void;
 }
 
@@ -40,6 +48,9 @@ export function BidForm({ minBidPaisePerKg, disabled = false, onSubmitBid }: Bid
       bidPriceRupeesPerKg: Math.ceil(minBidPaisePerKg / 100),
       requestedKg: 50,
       minAcceptableKg: 25,
+      collectionHoursFromNow: 3,
+      standbyHoursFromNow: 6,
+      estimatedTransportRupees: 0,
     },
   });
 
@@ -48,6 +59,9 @@ export function BidForm({ minBidPaisePerKg, disabled = false, onSubmitBid }: Bid
       bidPricePaisePerKg: Math.round(values.bidPriceRupeesPerKg * 100),
       requestedQuantityGrams: Math.round(values.requestedKg * 1000),
       minAcceptableGrams: Math.round(values.minAcceptableKg * 1000),
+      collectionHoursFromNow: values.collectionHoursFromNow,
+      standbyHoursFromNow: values.standbyHoursFromNow,
+      estimatedTransportCostPaise: Math.round(values.estimatedTransportRupees * 100),
     });
   };
 
@@ -103,10 +117,62 @@ export function BidForm({ minBidPaisePerKg, disabled = false, onSubmitBid }: Bid
         </AccessibleFormField>
       </div>
 
+      <div className="grid gap-4 sm:grid-cols-3">
+        <AccessibleFormField
+          id="bid-collection-hours"
+          label={t("auction.collectionEtaLabel", "Pickup ETA (hours)")}
+          error={errors.collectionHoursFromNow?.message}
+          required
+        >
+          <Input
+            id="bid-collection-hours"
+            type="number"
+            step="0.5"
+            min="0.5"
+            disabled={disabled}
+            {...register("collectionHoursFromNow")}
+          />
+        </AccessibleFormField>
+
+        <AccessibleFormField
+          id="bid-standby-hours"
+          label={t("auction.standbyHoursLabel", "Standby valid (hours)")}
+          error={errors.standbyHoursFromNow?.message}
+          required
+        >
+          <Input
+            id="bid-standby-hours"
+            type="number"
+            step="0.5"
+            min="0.5"
+            disabled={disabled}
+            {...register("standbyHoursFromNow")}
+          />
+        </AccessibleFormField>
+
+        <AccessibleFormField
+          id="bid-transport-rupees"
+          label={t("auction.privateTransportEstimate", "Your transport est. (₹)")}
+          hint={t(
+            "auction.transportPaidByBuyerHint",
+            "Buyer arranges & pays pickup; never deducted from farmer.",
+          )}
+          error={errors.estimatedTransportRupees?.message}
+        >
+          <Input
+            id="bid-transport-rupees"
+            type="number"
+            step="10"
+            min="0"
+            disabled={disabled}
+            {...register("estimatedTransportRupees")}
+          />
+        </AccessibleFormField>
+      </div>
+
       <Button type="submit" disabled={disabled || isSubmitting} className="w-full sm:w-auto">
         {t("auction.submitBid")}
       </Button>
     </form>
   );
 }
-

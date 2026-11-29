@@ -12,51 +12,80 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { getDefaultRouteForRole, useAuth } from "@/features/auth/AuthContext";
-import { ApiError } from "@/services/api";
-
-const passwordSchema = z.object({
-  identifier: z.string().min(3),
-  password: z.string().min(1),
-});
+import { apiClient, ApiError } from "@/services/api";
 
 const pinSchema = z.object({
-  phone_number: z.string().min(10).max(20),
+  phone_number: z.string().min(10, "Enter a valid phone number").max(20),
   pin: z.string().regex(/^\d{4,6}$/, "PIN must be 4 to 6 digits"),
 });
 
-type PasswordValues = z.infer<typeof passwordSchema>;
+const verifyOtpSchema = z.object({
+  phone_number: z.string().min(10, "Enter a valid phone number").max(20),
+  otp: z.string().regex(/^\d{6}$/, "OTP must be 6 digits"),
+});
+
 type PinValues = z.infer<typeof pinSchema>;
+type VerifyOtpValues = z.infer<typeof verifyOtpSchema>;
 
 export function LoginPage() {
   const { t } = useTranslation();
-  const { loginWithPassword, loginWithPin } = useAuth();
+  const { loginWithPin } = useAuth();
   const navigate = useNavigate();
-  const [mode, setMode] = useState<"password" | "pin">("password");
+  const [mode, setMode] = useState<"pin" | "verify_otp">("pin");
   const [apiError, setApiError] = useState<string | null>(null);
-
-  const pwForm = useForm<PasswordValues>({
-    resolver: zodResolver(passwordSchema),
-  });
+  const [otpPreview, setOtpPreview] = useState<string | null>(null);
+  const [verifyMessage, setVerifyMessage] = useState<string | null>(null);
 
   const pinForm = useForm<PinValues>({
     resolver: zodResolver(pinSchema),
   });
 
-  const handlePasswordSubmit = async (values: PasswordValues) => {
-    setApiError(null);
-    try {
-      const user = await loginWithPassword(values);
-      navigate(getDefaultRouteForRole(user.role));
-    } catch (err) {
-      setApiError(err instanceof ApiError ? err.message : t("common.errorTitle"));
-    }
-  };
+  const otpForm = useForm<VerifyOtpValues>({
+    resolver: zodResolver(verifyOtpSchema),
+  });
 
   const handlePinSubmit = async (values: PinValues) => {
     setApiError(null);
     try {
       const user = await loginWithPin(values);
       navigate(getDefaultRouteForRole(user.role));
+    } catch (err) {
+      setApiError(err instanceof ApiError ? err.message : t("common.errorTitle"));
+    }
+  };
+
+  const handleRequestVerifyOtp = async () => {
+    setApiError(null);
+    setVerifyMessage(null);
+    const phone = otpForm.getValues("phone_number");
+    if (!phone || phone.length < 10) {
+      setApiError(t("auth.enterPhoneFirst"));
+      return;
+    }
+    try {
+      const res = await apiClient.requestOtp({
+        phone_number: phone,
+        purpose: "VERIFY_PHONE",
+      });
+      setOtpPreview(res.dev_otp_preview ?? null);
+      setVerifyMessage(t("auth.otpSent"));
+    } catch (err) {
+      setApiError(err instanceof ApiError ? err.message : t("common.errorTitle"));
+    }
+  };
+
+  const handleVerifyOtpSubmit = async (values: VerifyOtpValues) => {
+    setApiError(null);
+    setVerifyMessage(null);
+    try {
+      const res = await apiClient.verifyOtp({
+        phone_number: values.phone_number,
+        otp: values.otp,
+        purpose: "VERIFY_PHONE",
+      });
+      if (res.verified) {
+        setVerifyMessage(t("auth.phoneVerifiedSuccess"));
+      }
     } catch (err) {
       setApiError(err instanceof ApiError ? err.message : t("common.errorTitle"));
     }
@@ -72,17 +101,6 @@ export function LoginPage() {
       <div className="mb-4 flex gap-2" role="tablist" aria-label={t("auth.loginTitle")}>
         <Button
           role="tab"
-          aria-selected={mode === "password"}
-          variant={mode === "password" ? "default" : "outline"}
-          onClick={() => {
-            setMode("password");
-            setApiError(null);
-          }}
-        >
-          {t("auth.passwordTab")}
-        </Button>
-        <Button
-          role="tab"
           aria-selected={mode === "pin"}
           variant={mode === "pin" ? "default" : "outline"}
           onClick={() => {
@@ -92,6 +110,17 @@ export function LoginPage() {
         >
           {t("auth.pinTab")}
         </Button>
+        <Button
+          role="tab"
+          aria-selected={mode === "verify_otp"}
+          variant={mode === "verify_otp" ? "default" : "outline"}
+          onClick={() => {
+            setMode("verify_otp");
+            setApiError(null);
+          }}
+        >
+          {t("auth.verifyPhoneTab")}
+        </Button>
       </div>
 
       {apiError ? (
@@ -100,45 +129,19 @@ export function LoginPage() {
         </div>
       ) : null}
 
+      {verifyMessage ? (
+        <Card className="mb-4 border-green-800/30 bg-green-50 text-sm font-semibold text-green-950">
+          {verifyMessage}
+          {otpPreview ? (
+            <span className="ml-2 rounded bg-white px-2 py-0.5 font-mono text-xs">
+              {t("auth.devOtpPreview")}: {otpPreview}
+            </span>
+          ) : null}
+        </Card>
+      ) : null}
+
       <Card>
-        {mode === "password" ? (
-          <form onSubmit={pwForm.handleSubmit(handlePasswordSubmit)} className="space-y-4">
-            <AccessibleFormField
-              id="login-identifier"
-              label={t("auth.identifierLabel")}
-              error={pwForm.formState.errors.identifier?.message}
-              required
-            >
-              <Input
-                id="login-identifier"
-                autoComplete="username"
-                {...pwForm.register("identifier")}
-              />
-            </AccessibleFormField>
-
-            <AccessibleFormField
-              id="login-password"
-              label={t("auth.passwordLabel")}
-              error={pwForm.formState.errors.password?.message}
-              required
-            >
-              <Input
-                id="login-password"
-                type="password"
-                autoComplete="current-password"
-                {...pwForm.register("password")}
-              />
-            </AccessibleFormField>
-
-            <Button
-              type="submit"
-              className="w-full"
-              disabled={pwForm.formState.isSubmitting}
-            >
-              {t("auth.signInButton")}
-            </Button>
-          </form>
-        ) : (
+        {mode === "pin" ? (
           <form onSubmit={pinForm.handleSubmit(handlePinSubmit)} className="space-y-4">
             <AccessibleFormField
               id="pin-phone"
@@ -149,8 +152,8 @@ export function LoginPage() {
               <Input
                 id="pin-phone"
                 type="tel"
-                inputMode="tel"
-                placeholder="+919876543210"
+                placeholder="+919000000001"
+                autoComplete="tel"
                 {...pinForm.register("phone_number")}
               />
             </AccessibleFormField>
@@ -166,22 +169,77 @@ export function LoginPage() {
                 type="password"
                 inputMode="numeric"
                 maxLength={6}
+                placeholder={t("auth.pinPlaceholder")}
+                autoComplete="one-time-code"
                 {...pinForm.register("pin")}
               />
             </AccessibleFormField>
 
             <Button
               type="submit"
+              size="lg"
               className="w-full"
               disabled={pinForm.formState.isSubmitting}
             >
               {t("auth.signInButton")}
             </Button>
           </form>
+        ) : (
+          <form onSubmit={otpForm.handleSubmit(handleVerifyOtpSubmit)} className="space-y-4">
+            <AccessibleFormField
+              id="verify-phone"
+              label={t("auth.phoneLabel")}
+              error={otpForm.formState.errors.phone_number?.message}
+              required
+            >
+              <div className="flex items-center gap-2">
+                <Input
+                  id="verify-phone"
+                  type="tel"
+                  placeholder="+919000000001"
+                  className="min-w-0 flex-1"
+                  {...otpForm.register("phone_number")}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="shrink-0 whitespace-nowrap"
+                  onClick={() => void handleRequestVerifyOtp()}
+                >
+                  {t("auth.sendOtp")}
+                </Button>
+              </div>
+            </AccessibleFormField>
+
+            <AccessibleFormField
+              id="verify-otp"
+              label={t("auth.otpLabel")}
+              error={otpForm.formState.errors.otp?.message}
+              required
+            >
+              <Input
+                id="verify-otp"
+                inputMode="numeric"
+                maxLength={6}
+                placeholder="123456"
+                {...otpForm.register("otp")}
+              />
+            </AccessibleFormField>
+
+            <Button
+              type="submit"
+              size="lg"
+              className="w-full"
+              disabled={otpForm.formState.isSubmitting}
+            >
+              {t("auth.verifyPhoneButton")}
+            </Button>
+          </form>
         )}
 
         <p className="mt-4 text-center text-sm text-brand-ink-muted">
-          <Link to="/register" className="font-semibold text-brand-primary underline">
+          {t("auth.registerSubtitle")}{" "}
+          <Link to="/register" className="font-bold text-brand-primary underline">
             {t("nav.register")}
           </Link>
         </p>
@@ -189,4 +247,3 @@ export function LoginPage() {
     </div>
   );
 }
-

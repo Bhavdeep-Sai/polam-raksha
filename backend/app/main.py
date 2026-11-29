@@ -1,9 +1,15 @@
-from fastapi import APIRouter, FastAPI
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import APIRouter, FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
+from app.db.migrations import apply_migrations, ensure_default_crop_catalog
+from app.db.mongo import close_mongo_clients, get_database
 from app.modules.admin.router import router as admin_router
 from app.modules.allocation.router import router as allocation_router
 from app.modules.analytics.router import router as analytics_router
@@ -12,6 +18,7 @@ from app.modules.auctions.router import ws_router as auctions_ws_router
 from app.modules.auth.router import router as auth_router
 from app.modules.demo.router import router as demo_router
 from app.modules.farmers.router import router as farmers_router
+from app.modules.ivr.router import exotel_router as ivr_exotel_router
 from app.modules.ivr.router import router as ivr_router
 from app.modules.listings.router import crops_router
 from app.modules.listings.router import router as listings_router
@@ -19,7 +26,21 @@ from app.modules.logistics.router import router as logistics_router
 from app.modules.market_prices.router import router as market_prices_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.notifications.router import ws_router as notifications_ws_router
+from app.modules.orders.router import router as orders_router
 from app.modules.system.router import router as system_router
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Initialize MongoDB collections/indexes on startup and close clients on shutdown."""
+    db = get_database()
+    await apply_migrations(db)
+    if get_settings().app_env != "test":
+        await ensure_default_crop_catalog(db)
+    try:
+        yield
+    finally:
+        await close_mongo_clients()
 
 
 def create_app() -> FastAPI:
@@ -34,6 +55,7 @@ def create_app() -> FastAPI:
         openapi_url=f"{settings.api_v1_prefix}/openapi.json",
         docs_url="/docs",
         redoc_url="/redoc",
+        lifespan=lifespan,
     )
 
     application.add_middleware(
@@ -43,6 +65,23 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    @application.middleware("http")
+    async def enforce_max_payload_size(request: Request, call_next: object) -> object:
+        content_length = request.headers.get("content-length")
+        if content_length is not None and content_length.isdigit():
+            if int(content_length) > settings.max_request_body_bytes:
+                return JSONResponse(
+                    status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                    content={
+                        "error": {
+                            "code": "payload_too_large",
+                            "message": "Request payload exceeds maximum allowed size",
+                            "details": {},
+                        }
+                    },
+                )
+        return await call_next(request)  # type: ignore[operator]
 
     register_exception_handlers(application)
 
@@ -54,7 +93,9 @@ def create_app() -> FastAPI:
     api_v1_router.include_router(listings_router)
     api_v1_router.include_router(auctions_router)
     api_v1_router.include_router(allocation_router)
+    api_v1_router.include_router(orders_router)
     api_v1_router.include_router(ivr_router)
+    api_v1_router.include_router(ivr_exotel_router)
     api_v1_router.include_router(logistics_router)
     api_v1_router.include_router(market_prices_router)
     api_v1_router.include_router(notifications_router)
@@ -69,4 +110,3 @@ def create_app() -> FastAPI:
 
 
 app = create_app()
-

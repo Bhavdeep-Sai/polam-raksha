@@ -13,7 +13,7 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 export function PwaStatusBar() {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const { isOnline, lastSyncedAt, markSynced } = useNetworkStatus();
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
@@ -81,16 +81,13 @@ export function PwaStatusBar() {
             <>
               <Wifi className="h-3.5 w-3.5 text-green-700" aria-hidden="true" />
               <span>
-                Online · Last synced: {formatIstDateTime(lastSyncedAt, i18n.language)}
+                {t("pwa.onlineSync", { time: formatIstDateTime(lastSyncedAt, i18n.language) })}
               </span>
             </>
           ) : (
             <>
               <WifiOff className="h-3.5 w-3.5 text-amber-800" aria-hidden="true" />
-              <span>
-                Offline Mode — Cached app shell active. Data may be stale; live bids and approvals
-                require internet.
-              </span>
+              <span>{t("pwa.offlineNotice")}</span>
             </>
           )}
         </div>
@@ -104,7 +101,7 @@ export function PwaStatusBar() {
               className="min-h-8 px-2.5 py-1 text-xs"
             >
               <RefreshCw className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-              Retry Sync
+              {t("pwa.retrySync")}
             </Button>
           )}
           {installPrompt && (
@@ -115,13 +112,11 @@ export function PwaStatusBar() {
               className="min-h-8 px-2.5 py-1 text-xs"
             >
               <Download className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-              Install App
+              {t("pwa.installApp")}
             </Button>
           )}
           {!installPrompt && isIos && (
-            <span className="text-[11px] text-brand-ink-muted">
-              iOS: Tap Share → Add to Home Screen
-            </span>
+            <span className="text-[11px] text-brand-ink-muted">{t("pwa.iosHint")}</span>
           )}
           {updateReady && swUpdater && (
             <Button
@@ -129,7 +124,7 @@ export function PwaStatusBar() {
               onClick={() => void swUpdater(true)}
               className="min-h-8 px-2.5 py-1 text-xs"
             >
-              Update Available — Reload
+              {t("pwa.updateReady")}
             </Button>
           )}
         </div>

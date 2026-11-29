@@ -44,6 +44,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/otp/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Request a 6-digit phone OTP for registration or verification */
+        post: operations["otp_request_api_v1_auth_otp_request_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/otp/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify a 6-digit phone OTP */
+        post: operations["otp_verify_api_v1_auth_otp_verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/register": {
         parameters: {
             query?: never;
@@ -53,25 +87,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Register a new farmer or buyer account */
+        /** Register a new farmer or buyer account using phone number, OTP, and PIN */
         post: operations["register_api_v1_auth_register_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/auth/login": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Authenticate with email/phone and password */
-        post: operations["login_api_v1_auth_login_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -87,7 +104,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Authenticate keypad phone user with phone number and PIN */
+        /** Authenticate user with phone number and 4-6 digit PIN */
         post: operations["pin_login_api_v1_auth_pin_login_post"];
         delete?: never;
         options?: never;
@@ -760,6 +777,125 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/demo/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Check whether demo mode is enabled */
+        get: operations["demo_status_api_v1_admin_demo_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/demo/scenario/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start 300 kg Tomato demo scenario */
+        post: operations["demo_start_api_v1_admin_demo_scenario_start_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/demo/scenario/simulate-bids": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Simulate 3+ competitive buyer bids */
+        post: operations["demo_bids_api_v1_admin_demo_scenario_simulate_bids_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/demo/scenario/advance-allocate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close demo auction & run CP-SAT allocation */
+        post: operations["demo_advance_allocate_api_v1_admin_demo_scenario_advance_allocate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/demo/scenario/simulate-cancellation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Simulate buyer cancellation & standby recovery allocation */
+        post: operations["demo_cancel_recover_api_v1_admin_demo_scenario_simulate_cancellation_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/demo/scenario/record-collection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record simulated collection for analytics */
+        post: operations["demo_collect_api_v1_admin_demo_scenario_record_collection_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/demo/scenario/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reset ONLY simulated demo records */
+        post: operations["demo_reset_api_v1_admin_demo_scenario_reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/analytics/impact": {
         parameters: {
             query?: never;
@@ -937,7 +1073,7 @@ export interface components {
              * @default te
              * @enum {string}
              */
-            preferred_language: "te" | "en";
+            preferred_language: "te" | "en" | "hi" | "ta";
             /** Phone Number */
             phone_number?: string | null;
             /** Village */
@@ -1184,7 +1320,7 @@ export interface components {
              * @default BUYER_PICKUP
              * @enum {string}
              */
-            transport_responsibility: "BUYER_PICKUP" | "FARMER_DELIVERY" | "SHARED";
+            transport_responsibility: "BUYER_PICKUP";
             /**
              * Auto Allocate Approved
              * @default false
@@ -1249,6 +1385,14 @@ export interface components {
             collected_kg: number;
             /** Cancelled Kg */
             cancelled_kg: number;
+        };
+        /** DemoAuctionActionRequest */
+        DemoAuctionActionRequest: {
+            /**
+             * Auction Id
+             * Format: uuid
+             */
+            auction_id: string;
         };
         /** DisputeCaseSummary */
         DisputeCaseSummary: {
@@ -1623,13 +1767,6 @@ export interface components {
          * @enum {string}
          */
         ListingStatus: "DRAFT" | "ACTIVE" | "PARTIALLY_ALLOCATED" | "FULLY_ALLOCATED" | "ALLOCATED" | "COMPLETED" | "EXPIRED" | "CANCELLED";
-        /** LoginRequest */
-        LoginRequest: {
-            /** Identifier */
-            identifier: string;
-            /** Password */
-            password: string;
-        };
         /** LogoutResponse */
         LogoutResponse: {
             /**
@@ -1789,6 +1926,57 @@ export interface components {
             /** Revoked At */
             revoked_at?: string | null;
         };
+        /** OtpRequestPayload */
+        OtpRequestPayload: {
+            /** Phone Number */
+            phone_number: string;
+            /**
+             * Purpose
+             * @default REGISTER
+             * @enum {string}
+             */
+            purpose: "REGISTER" | "VERIFY_PHONE" | "RESET_PIN";
+        };
+        /** OtpRequestResponse */
+        OtpRequestResponse: {
+            /** Phone Number */
+            phone_number: string;
+            /** Purpose */
+            purpose: string;
+            /** Expires In Seconds */
+            expires_in_seconds: number;
+            /**
+             * Delivery Channel
+             * @enum {string}
+             */
+            delivery_channel: "sms_provider" | "local_dev_preview";
+            /** Dev Otp Preview */
+            dev_otp_preview?: string | null;
+        };
+        /** OtpVerifyPayload */
+        OtpVerifyPayload: {
+            /** Phone Number */
+            phone_number: string;
+            /** Otp */
+            otp: string;
+            /**
+             * Purpose
+             * @default REGISTER
+             * @enum {string}
+             */
+            purpose: "REGISTER" | "VERIFY_PHONE" | "RESET_PIN";
+        };
+        /** OtpVerifyResponse */
+        OtpVerifyResponse: {
+            /** Phone Number */
+            phone_number: string;
+            /** Purpose */
+            purpose: string;
+            /** Verified */
+            verified: boolean;
+            /** Is Phone Verified */
+            is_phone_verified: boolean;
+        };
         /** PinLoginRequest */
         PinLoginRequest: {
             /** Phone Number */
@@ -1814,7 +2002,7 @@ export interface components {
              * @default BUYER_PICKUP
              * @enum {string}
              */
-            transport_responsibility: "BUYER_PICKUP" | "FARMER_DELIVERY" | "SHARED";
+            transport_responsibility: "BUYER_PICKUP";
             /**
              * Estimated Transport Cost Paise
              * @default 0
@@ -1910,20 +2098,18 @@ export interface components {
              * @enum {string}
              */
             role: "FARMER" | "BUYER";
-            /** Email */
-            email?: string | null;
             /** Phone Number */
-            phone_number?: string | null;
-            /** Password */
-            password?: string | null;
+            phone_number: string;
             /** Pin */
-            pin?: string | null;
+            pin: string;
+            /** Otp */
+            otp: string;
             /**
              * Preferred Language
              * @default te
              * @enum {string}
              */
-            preferred_language: "te" | "en";
+            preferred_language: "te" | "en" | "hi" | "ta";
             /** Village */
             village?: string | null;
             /** Mandal */
@@ -2071,7 +2257,7 @@ export interface components {
              * @default BUYER_PICKUP
              * @enum {string}
              */
-            transport_responsibility: "BUYER_PICKUP" | "FARMER_DELIVERY" | "SHARED";
+            transport_responsibility: "BUYER_PICKUP";
             /**
              * Fixed Pickup Cost Paise
              * @default 5000
@@ -2108,7 +2294,7 @@ export interface components {
              * Transport Responsibility
              * @enum {string}
              */
-            transport_responsibility: "BUYER_PICKUP" | "FARMER_DELIVERY" | "SHARED";
+            transport_responsibility: "BUYER_PICKUP";
             /** Farmer Paid Cost Paise */
             farmer_paid_cost_paise: number;
             /** Buyer Paid Cost Paise */
@@ -2149,6 +2335,13 @@ export interface components {
             id: string;
             /** Full Name */
             full_name: string;
+            /** Phone Number */
+            phone_number?: string | null;
+            /**
+             * Is Phone Verified
+             * @default false
+             */
+            is_phone_verified: boolean;
             role: components["schemas"]["UserRole"];
             /** Preferred Language */
             preferred_language: string;
@@ -2254,6 +2447,72 @@ export interface operations {
             };
         };
     };
+    otp_request_api_v1_auth_otp_request_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OtpRequestPayload"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OtpRequestResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    otp_verify_api_v1_auth_otp_verify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OtpVerifyPayload"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OtpVerifyResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     register_api_v1_auth_register_post: {
         parameters: {
             query?: never;
@@ -2274,39 +2533,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserSummary"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    login_api_v1_auth_login_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LoginRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TokenResponse"];
                 };
             };
             /** @description Validation Error */
@@ -3540,6 +3766,212 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    demo_status_api_v1_admin_demo_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    demo_start_api_v1_admin_demo_scenario_start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    demo_bids_api_v1_admin_demo_scenario_simulate_bids_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DemoAuctionActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    demo_advance_allocate_api_v1_admin_demo_scenario_advance_allocate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DemoAuctionActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    demo_cancel_recover_api_v1_admin_demo_scenario_simulate_cancellation_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DemoAuctionActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    demo_collect_api_v1_admin_demo_scenario_record_collection_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DemoAuctionActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    demo_reset_api_v1_admin_demo_scenario_reset_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };

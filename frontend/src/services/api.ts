@@ -4,14 +4,30 @@ import type { components } from "@/types/api";
 export type HealthResponse = components["schemas"]["HealthResponse"];
 export type ReadinessResponse = components["schemas"]["ReadinessResponse"];
 export type RegisterRequest = components["schemas"]["RegisterRequest"];
-export type LoginRequest = components["schemas"]["LoginRequest"];
+export type OtpRequestPayload = components["schemas"]["OtpRequestPayload"];
+export type OtpRequestResponse = components["schemas"]["OtpRequestResponse"];
+export type OtpVerifyPayload = components["schemas"]["OtpVerifyPayload"];
+export type OtpVerifyResponse = components["schemas"]["OtpVerifyResponse"];
 export type PinLoginRequest = components["schemas"]["PinLoginRequest"];
 export type TokenResponse = components["schemas"]["TokenResponse"];
 export type UserSummary = components["schemas"]["UserSummary"];
 export type LogoutResponse = components["schemas"]["LogoutResponse"];
-export type PublicListingResponse = components["schemas"]["PublicListingResponse"];
-export type FarmerListingDetailResponse = components["schemas"]["FarmerListingDetailResponse"];
-export type CropCatalogItem = components["schemas"]["CropCatalogItem"];
+export interface CropMetadataFields {
+  crop_code?: string | null;
+  crop_name_en?: string | null;
+  crop_name_te?: string | null;
+  crop_name_hi?: string | null;
+  crop_name_ta?: string | null;
+}
+
+export type PublicListingResponse = components["schemas"]["PublicListingResponse"] &
+  CropMetadataFields;
+export type FarmerListingDetailResponse = components["schemas"]["FarmerListingDetailResponse"] &
+  CropMetadataFields;
+export type CropCatalogItem = components["schemas"]["CropCatalogItem"] & {
+  name_hi?: string | null;
+  name_ta?: string | null;
+};
 export type SchedulePreviewRequest = components["schemas"]["SchedulePreviewRequest"];
 export type SchedulePreviewResponse = components["schemas"]["SchedulePreviewResponse"];
 export type CreateListingRequest = components["schemas"]["CreateListingRequest"];
@@ -21,7 +37,10 @@ export type AssistedFarmerOnboardRequest = components["schemas"]["AssistedFarmer
 export type AssistedFarmerSummary = components["schemas"]["AssistedFarmerSummary"];
 export type OperatorAssistedOverviewResponse =
   components["schemas"]["OperatorAssistedOverviewResponse"];
-export type AuctionDetailResponse = components["schemas"]["AuctionDetailResponse"];
+export type AuctionDetailResponse = components["schemas"]["AuctionDetailResponse"] &
+  CropMetadataFields & {
+    crop_id?: string | null;
+  };
 export type BidRevisionPublicResponse = components["schemas"]["BidRevisionPublicResponse"];
 export type PlaceBidRequest = components["schemas"]["PlaceBidRequest"];
 export type AllocationRunResponse = components["schemas"]["AllocationRunResponse"];
@@ -42,6 +61,91 @@ export type ImpactAnalyticsResponse = components["schemas"]["ImpactAnalyticsResp
 export type VerifyBuyerRequest = components["schemas"]["VerifyBuyerRequest"];
 export type UpdateUserStatusRequest = components["schemas"]["UpdateUserStatusRequest"];
 export type ResolveDisputeRequest = components["schemas"]["ResolveDisputeRequest"];
+export type OrderStatus =
+  | "PENDING_CONFIRMATION"
+  | "CONFIRMED"
+  | "IN_TRANSIT"
+  | "COLLECTED"
+  | "CANCELLED_BY_BUYER"
+  | "RECOVERED"
+  | "EXPIRED";
+
+export interface OrderSummaryResponse extends CropMetadataFields {
+  id: string;
+  allocation_id: string;
+  listing_id: string;
+  farmer_id: string;
+  buyer_id: string;
+  status: OrderStatus;
+  quantity_grams: number;
+  unit_price_paise_per_kg: number;
+  total_amount_paise: number;
+  transport_cost_paise: number;
+  pickup_deadline_at: string;
+  collected_quantity_grams: number | null;
+  payment_method: string | null;
+  payment_status: string;
+  payment_reported_paise: number;
+  payment_reference: string | null;
+  payment_acknowledged_at: string | null;
+  confirmed_at: string | null;
+  cancelled_at: string | null;
+  cancellation_reason: string | null;
+  recovered_from_order_id: string | null;
+  is_simulated: boolean;
+  version: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CancelOrderResponse {
+  order: OrderSummaryResponse;
+  recovery: {
+    status: string;
+    released_grams: number;
+    allocation_run_id: string | null;
+    recovered_order_ids: string[];
+    message: string;
+  } | null;
+}
+
+export interface ReliabilityEventItem {
+  id: string;
+  order_id: string | null;
+  event_type: string;
+  score_delta: number;
+  reason: string;
+  created_at: string;
+}
+
+export interface BuyerReliabilitySummaryResponse {
+  buyer_id: string;
+  reliability_score: number;
+  completed_orders: number;
+  cancelled_orders: number;
+  has_sufficient_history: boolean;
+  events: ReliabilityEventItem[];
+}
+
+export interface CollectOrderRequest {
+  collected_quantity_grams: number;
+  notes?: string;
+}
+
+export interface CancelOrderRequest {
+  reason: string;
+}
+
+export interface PaymentAckRequest {
+  payment_method: "CASH" | "UPI" | "OTHER";
+  amount_paise: number;
+  reference?: string;
+  notes?: string;
+}
+
+export interface DisputeOrderRequest {
+  reason: string;
+}
 export interface AuctionEventEnvelope {
   event_id: string;
   event_type: string;
@@ -128,20 +232,23 @@ export const apiClient = {
   getHealth: (): Promise<HealthResponse> => request<HealthResponse>("/health"),
   getReadiness: (): Promise<ReadinessResponse> => request<ReadinessResponse>("/ready"),
 
+  requestOtp: (payload: OtpRequestPayload): Promise<OtpRequestResponse> =>
+    request<OtpRequestResponse>("/auth/otp/request", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  verifyOtp: (payload: OtpVerifyPayload): Promise<OtpVerifyResponse> =>
+    request<OtpVerifyResponse>("/auth/otp/verify", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
   register: (payload: RegisterRequest): Promise<UserSummary> =>
     request<UserSummary>("/auth/register", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
-
-  login: async (payload: LoginRequest): Promise<TokenResponse> => {
-    const res = await request<TokenResponse>("/auth/login", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    });
-    setAccessToken(res.access_token);
-    return res;
-  },
 
   pinLogin: async (payload: PinLoginRequest): Promise<TokenResponse> => {
     const res = await request<TokenResponse>("/auth/pin-login", {
@@ -420,5 +527,78 @@ export const apiClient = {
     request("/admin/demo/scenario/reset", {
       method: "POST",
       body: JSON.stringify({}),
+    }),
+
+  getMyOrders: (): Promise<OrderSummaryResponse[]> =>
+    request<OrderSummaryResponse[]>("/orders/mine"),
+
+  confirmOrder: (orderId: string): Promise<OrderSummaryResponse> =>
+    request<OrderSummaryResponse>(`/orders/${orderId}/confirm`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+
+  cancelOrder: (orderId: string, payload: CancelOrderRequest): Promise<CancelOrderResponse> =>
+    request<CancelOrderResponse>(`/orders/${orderId}/cancel`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  collectOrder: (orderId: string, payload: CollectOrderRequest): Promise<OrderSummaryResponse> =>
+    request<OrderSummaryResponse>(`/orders/${orderId}/collect`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  acknowledgeOrderPayment: (
+    orderId: string,
+    payload: PaymentAckRequest,
+  ): Promise<OrderSummaryResponse> =>
+    request<OrderSummaryResponse>(`/orders/${orderId}/payment-ack`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  disputeOrder: (orderId: string, payload: DisputeOrderRequest): Promise<unknown> =>
+    request(`/orders/${orderId}/dispute`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  getMyReliability: (): Promise<BuyerReliabilitySummaryResponse> =>
+    request<BuyerReliabilitySummaryResponse>("/orders/reliability/me"),
+
+  uploadProducePhoto: async (
+    file: Blob,
+    filename: string,
+    farmerId?: string,
+  ): Promise<{ object_key: string; url: string; content_type: string; size_bytes: number }> => {
+    const form = new FormData();
+    form.append("file", file, filename);
+    const headers: Record<string, string> = {};
+    if (inMemoryAccessToken) {
+      headers.Authorization = `Bearer ${inMemoryAccessToken}`;
+    }
+    const qs = farmerId ? `?farmer_id=${encodeURIComponent(farmerId)}` : "";
+    const resp = await fetch(`${API_V1_BASE}/listings/photos${qs}`, {
+      method: "POST",
+      credentials: "include",
+      headers,
+      body: form,
+    });
+    if (!resp.ok) {
+      throw new ApiError(resp.status, "photo_upload_failed", "Failed to upload produce photo");
+    }
+    return (await resp.json()) as {
+      object_key: string;
+      url: string;
+      content_type: string;
+      size_bytes: number;
+    };
+  },
+
+  deleteProducePhoto: (objectKey: string): Promise<{ deleted: boolean }> =>
+    request<{ deleted: boolean }>(`/listings/photos/${objectKey}`, {
+      method: "DELETE",
     }),
 };

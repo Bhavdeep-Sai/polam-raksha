@@ -1,13 +1,14 @@
+import asyncio
 import logging
 import signal
-import time
 from types import FrameType
 
-from sqlalchemy.exc import SQLAlchemyError
+from pymongo.errors import PyMongoError
 
 from app.core.config import get_settings
 from app.core.logging import configure_logging
-from app.db.session import get_session_factory
+from app.db.migrations import apply_migrations
+from app.db.mongo import close_mongo_clients, get_database
 from app.workers.jobs import process_due_jobs
 
 logger = logging.getLogger(__name__)
@@ -20,8 +21,8 @@ def _handle_shutdown(signum: int, _frame: FrameType | None) -> None:
     _running = False
 
 
-def run_worker() -> None:
-    """Run the PolamRaksha background worker loop processing persistent scheduled jobs."""
+async def run_worker_async() -> None:
+    """Run the PolamRaksha async background worker loop against MongoDB."""
     settings = get_settings()
     configure_logging(settings.log_level)
 
@@ -34,19 +35,26 @@ def run_worker() -> None:
         settings.worker_poll_interval_seconds,
     )
 
-    session_factory = get_session_factory()
-    while _running:
-        try:
-            with session_factory() as db:
-                processed = process_due_jobs(db)
+    db = get_database()
+    try:
+        await apply_migrations(db)
+        while _running:
+            try:
+                processed = await process_due_jobs(db)
                 if processed > 0:
                     logger.info("Worker processed %d due jobs", processed)
-        except SQLAlchemyError as exc:
-            logger.warning("Worker job cycle failed: %s", exc)
+            except PyMongoError as exc:
+                logger.warning("Worker job cycle failed: %s", exc)
 
-        time.sleep(settings.worker_poll_interval_seconds)
+            await asyncio.sleep(settings.worker_poll_interval_seconds)
+    finally:
+        await close_mongo_clients()
 
     logger.info("PolamRaksha worker stopped")
+
+
+def run_worker() -> None:
+    asyncio.run(run_worker_async())
 
 
 if __name__ == "__main__":

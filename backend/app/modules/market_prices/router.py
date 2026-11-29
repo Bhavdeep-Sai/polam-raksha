@@ -1,14 +1,15 @@
 import uuid
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from pymongo import DESCENDING
+from pymongo.asynchronous.database import AsyncDatabase
 
 from app.core.config import Settings, get_settings
-from app.db.session import get_db
+from app.db import collections
+from app.db.mongo import get_db
 from app.modules.auth.dependencies import require_roles
 from app.modules.market_prices.models import MarketReferencePrice
 from app.modules.market_prices.providers import (
@@ -80,15 +81,22 @@ def _ensure_utc(dt: datetime) -> datetime:
     response_model=list[MarketPriceResponse],
     summary="List normalized market reference prices with freshness status",
 )
-def list_market_prices(
-    db: Annotated[Session, Depends(get_db)],
+async def list_market_prices(
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> list[MarketPriceResponse]:
     now = utc_now()
     stale_cutoff = timedelta(hours=settings.market_price_stale_hours)
-    rows = db.scalars(
-        select(MarketReferencePrice).order_by(MarketReferencePrice.observed_at.desc()).limit(50)
-    ).all()
+    docs = await (
+        db[collections.MARKET_REFERENCE_PRICES]
+        .find({})
+        .sort("observed_at", DESCENDING)
+        .limit(50)
+        .to_list(length=50)
+    )
+    rows = [
+        r for doc in docs if (r := MarketReferencePrice.from_mongo(doc)) is not None
+    ]
     return [
         MarketPriceResponse(
             id=row.id,
@@ -118,10 +126,10 @@ def list_market_prices(
     status_code=status.HTTP_201_CREATED,
     summary="Import CSV or JSON agricultural market reference prices (admin/operator)",
 )
-def import_market_prices(
+async def import_market_prices(
     payload: ImportMarketCsvRequest,
     _actor: Annotated[User, Depends(require_roles(UserRole.ADMIN, UserRole.OPERATOR))],
-    db: Annotated[Session, Depends(get_db)],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> list[MarketPriceResponse]:
     created: list[MarketReferencePrice] = []
@@ -144,7 +152,6 @@ def import_market_prices(
                 source_name=rec.source_name,
                 is_simulated=rec.is_simulated,
             )
-            db.add(row)
             created.append(row)
 
     for item in payload.items:
@@ -165,10 +172,13 @@ def import_market_prices(
             source_name=item.source_name,
             is_simulated=item.is_simulated or payload.is_simulated,
         )
-        db.add(row)
         created.append(row)
 
-    db.commit()
+    if created:
+        await db[collections.MARKET_REFERENCE_PRICES].insert_many(
+            [r.to_mongo() for r in created]
+        )
+
     now = utc_now()
     stale_cutoff = timedelta(hours=settings.market_price_stale_hours)
     return [

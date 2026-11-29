@@ -1,4 +1,4 @@
-import { Gavel, Package, Sprout, TrendingUp, Volume2 } from "lucide-react";
+import { Gavel, Package, Sprout, Volume2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Route, Routes } from "react-router-dom";
@@ -18,6 +18,7 @@ import { Card } from "@/components/ui/card";
 import { ProduceRegistrationForm } from "@/features/listings/ProduceRegistrationForm";
 import { PrintableReceiptCard } from "@/features/listings/PrintableReceiptCard";
 import { MarketReferencePricesView } from "@/features/market/MarketReferencePricesView";
+import { getLocalizedCropName } from "@/lib/crop";
 import {
   useApproveAllocationMutation,
   useAuctionAllocationsQuery,
@@ -25,6 +26,7 @@ import {
   useMyListingsQuery,
   useRunAllocationMutation,
 } from "@/hooks/queries";
+import { OrdersPanel } from "@/features/orders/OrdersPanel";
 
 function FarmerAllocationPanel({ auctionId }: { auctionId: string }) {
   const { t } = useTranslation();
@@ -96,7 +98,7 @@ function FarmerAllocationPanel({ auctionId }: { auctionId: string }) {
 }
 
 function FarmerSellHome() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const myListingsQuery = useMyListingsQuery();
   const cancelMutation = useCancelUncommittedMutation();
   const [cancelTargetId, setCancelTargetId] = useState<string | null>(null);
@@ -165,7 +167,7 @@ function FarmerSellHome() {
             {listings.map((item) => (
               <ProduceCard
                 key={item.id}
-                title={`Crop #${item.crop_id.slice(0, 6)}`}
+                title={getLocalizedCropName(item, i18n.language)}
                 status={item.status}
                 availableGrams={item.available_quantity_grams}
                 floorPricePaisePerKg={item.floor_price_paise_per_kg}
@@ -207,41 +209,63 @@ function FarmerSellHome() {
   );
 }
 
-function FarmerSectionPlaceholder({
-  titleKey,
-  showVoice = false,
-  showPrices = false,
-}: {
-  titleKey: string;
-  showVoice?: boolean;
-  showPrices?: boolean;
-}) {
+function FarmerVoiceHelpView() {
   const { t } = useTranslation();
 
   return (
     <div className="space-y-6">
-      <PageHeader title={t(titleKey)} />
-      {showVoice ? (
-        <Card className="space-y-4">
-          <div className="flex items-center gap-3">
-            <Volume2 className="h-6 w-6 text-brand-primary" aria-hidden="true" />
-            <h2 className="text-lg font-bold text-brand-ink">{t("nav.farmer.voice")}</h2>
-          </div>
-          <p className="text-sm text-brand-ink-muted">{t("landing.accessibilityBody")}</p>
-          <VoicePrompt text={`${t("appName")}. ${t("landing.accessibilityBody")}`} />
-        </Card>
-      ) : showPrices ? (
-        <EmptyState
-          title={t("nav.farmer.prices")}
-          description={t("common.pendingPhaseNote")}
-          action={<TrendingUp className="h-5 w-5 text-brand-primary" aria-hidden="true" />}
-        />
-      ) : (
+      <PageHeader title={t("nav.farmer.voice")} />
+      <Card className="space-y-4">
+        <div className="flex items-center gap-3">
+          <Volume2 className="h-6 w-6 text-brand-primary" aria-hidden="true" />
+          <h2 className="text-lg font-bold text-brand-ink">{t("nav.farmer.voice")}</h2>
+        </div>
+        <p className="text-sm text-brand-ink-muted">{t("landing.accessibilityBody")}</p>
+        <VoicePrompt text={`${t("appName")}. ${t("landing.accessibilityBody")}`} />
+      </Card>
+    </div>
+  );
+}
+
+function FarmerOffersView() {
+  const { t, i18n } = useTranslation();
+  const listingsQuery = useMyListingsQuery();
+  const listings = (listingsQuery.data ?? []).filter((l) => Boolean(l.auction_id));
+
+  return (
+    <div className="space-y-4">
+      <PageHeader title={t("nav.farmer.offers")} />
+      {listingsQuery.isPending ? (
+        <LoadingSkeleton rows={2} />
+      ) : listings.length === 0 ? (
         <EmptyState
           title={t("common.noRecords")}
-          description={t("common.pendingPhaseNote")}
+          description={t("farmer.noActiveOffers", "No active auction offers to review yet.")}
         />
+      ) : (
+        <div className="space-y-4">
+          {listings.map((listing) => (
+            <Card key={listing.id} className="space-y-2">
+              <div className="text-sm font-semibold text-brand-ink">
+                {getLocalizedCropName(listing, i18n.language)} •{" "}
+                <QuantityDisplay grams={listing.total_quantity_grams} /> •{" "}
+                <CurrencyDisplay paise={listing.floor_price_paise_per_kg} />/kg
+              </div>
+              {listing.auction_id && <FarmerAllocationPanel auctionId={listing.auction_id} />}
+            </Card>
+          ))}
+        </div>
       )}
+    </div>
+  );
+}
+
+function FarmerOrdersView() {
+  const { t } = useTranslation();
+  return (
+    <div className="space-y-4">
+      <PageHeader title={t("nav.farmer.orders")} />
+      <OrdersPanel role="FARMER" />
     </div>
   );
 }
@@ -251,10 +275,10 @@ export function FarmerDashboard() {
     <Routes>
       <Route index element={<FarmerSellHome />} />
       <Route path="auctions" element={<FarmerSellHome />} />
-      <Route path="offers" element={<FarmerSectionPlaceholder titleKey="nav.farmer.offers" />} />
-      <Route path="orders" element={<FarmerSectionPlaceholder titleKey="nav.farmer.orders" />} />
+      <Route path="offers" element={<FarmerOffersView />} />
+      <Route path="orders" element={<FarmerOrdersView />} />
       <Route path="prices" element={<MarketReferencePricesView />} />
-      <Route path="voice" element={<FarmerSectionPlaceholder titleKey="nav.farmer.voice" showVoice />} />
+      <Route path="voice" element={<FarmerVoiceHelpView />} />
     </Routes>
   );
 }

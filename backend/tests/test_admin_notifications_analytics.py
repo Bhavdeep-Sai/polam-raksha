@@ -1,79 +1,40 @@
-from collections.abc import Generator
+import asyncio
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
+from typing import Any
 
 import pytest
-from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select
-from sqlalchemy.orm import Session, sessionmaker
+from pymongo.asynchronous.database import AsyncDatabase
 
-from alembic import command
 from app.core.security import hash_secret
-from app.db import models as _models  # noqa: F401
-from app.db.session import get_db
-from app.main import app
+from app.db import collections
+from app.db.mongo import get_database, reset_mongo_clients
 from app.modules.allocation.models import Allocation, AllocationRun, AllocationRunStatus
 from app.modules.auctions.models import Auction, AuctionStatus
 from app.modules.listings.models import CropCatalog, ListingStatus, ProduceListing
 from app.modules.notifications.models import Notification
 from app.modules.notifications.service import emit_notification_outbox, process_notification_outbox
 from app.modules.orders.models import CollectionRecord, DisputeCase, Order, OrderStatus
-from app.modules.system.models import AuditEvent
 from app.modules.users.models import BuyerProfile, User, UserRole
 
 
-@pytest.fixture
-def db_session(tmp_path: Path) -> Generator[Session, None, None]:
-    db_file = tmp_path / "test_phase9.db"
-    db_url = f"sqlite:///{db_file}"
-
-    alembic_cfg = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
-    alembic_cfg.set_main_option("sqlalchemy.url", db_url)
-    command.upgrade(alembic_cfg, "head")
-
-    engine = create_engine(db_url, connect_args={"check_same_thread": False})
-    testing_session_local = sessionmaker(
-        bind=engine, autoflush=False, autocommit=False, expire_on_commit=False
-    )
-
-    session = testing_session_local()
-    try:
-        yield session
-    finally:
-        session.close()
-        engine.dispose()
-
-
-@pytest.fixture
-def api_client(db_session: Session) -> Generator[TestClient, None, None]:
-    def _override_get_db() -> Generator[Session, None, None]:
-        yield db_session
-
-    app.dependency_overrides[get_db] = _override_get_db
-    with TestClient(app) as client:
-        yield client
-    app.dependency_overrides.clear()
-
-
-def _login(api_client: TestClient, email: str) -> str:
-    resp = api_client.post(
-        "/api/v1/auth/login",
-        json={"identifier": email, "password": "Password!123"},
+def _login(client: TestClient, phone_number: str) -> str:
+    resp = client.post(
+        "/api/v1/auth/pin-login",
+        json={"phone_number": phone_number, "pin": "1234"},
     )
     assert resp.status_code == 200
     return str(resp.json()["access_token"])
 
 
-def test_admin_only_actions_protected_and_audit_logged(
-    api_client: TestClient, db_session: Session
-) -> None:
+def test_admin_only_actions_protected_and_audit_logged(client: TestClient) -> None:
     admin = User(
         email="adm_test@example.com",
         phone_number="+919400000001",
         full_name="Admin User",
         role=UserRole.ADMIN,
         password_hash=hash_secret("Password!123"),
+        pin_hash=hash_secret("1234"),
     )
     farmer = User(
         email="frm_test@example.com",
@@ -81,6 +42,7 @@ def test_admin_only_actions_protected_and_audit_logged(
         full_name="Farmer User",
         role=UserRole.FARMER,
         password_hash=hash_secret("Password!123"),
+        pin_hash=hash_secret("1234"),
     )
     buyer = User(
         email="buy_test@example.com",
@@ -88,32 +50,36 @@ def test_admin_only_actions_protected_and_audit_logged(
         full_name="Buyer User",
         role=UserRole.BUYER,
         password_hash=hash_secret("Password!123"),
+        pin_hash=hash_secret("1234"),
     )
-    db_session.add_all([admin, farmer, buyer])
-    db_session.flush()
-    db_session.add(
-        BuyerProfile(
-            user_id=buyer.id,
-            business_name="Guntur Fresh Traders",
-            district="Guntur",
-            state="Andhra Pradesh",
+    bp = BuyerProfile(
+        user_id=buyer.id,
+        business_name="Guntur Fresh Traders",
+        district="Guntur",
+        state="Andhra Pradesh",
+    )
+
+    async def _seed() -> None:
+        db = get_database()
+        await db[collections.USERS].insert_many(
+            [admin.to_mongo(), farmer.to_mongo(), buyer.to_mongo()]
         )
-    )
-    db_session.commit()
+        await db[collections.BUYER_PROFILES].insert_one(bp.to_mongo())
+        await reset_mongo_clients()
 
-    farmer_token = _login(api_client, "frm_test@example.com")
-    admin_token = _login(api_client, "adm_test@example.com")
+    asyncio.run(_seed())
 
-    # Non-admin must be rejected
-    forbidden_resp = api_client.post(
+    farmer_token = _login(client, "+919400000002")
+    admin_token = _login(client, "+919400000001")
+
+    forbidden_resp = client.post(
         f"/api/v1/admin/buyers/{buyer.id}/verify",
         json={"verification_status": "VERIFIED", "is_restricted": False},
         headers={"Authorization": f"Bearer {farmer_token}"},
     )
     assert forbidden_resp.status_code == 403
 
-    # Admin can verify buyer and audit event is recorded
-    ok_resp = api_client.post(
+    ok_resp = client.post(
         f"/api/v1/admin/buyers/{buyer.id}/verify",
         json={"verification_status": "VERIFIED", "is_restricted": False, "notes": "KYC checked"},
         headers={"Authorization": f"Bearer {admin_token}"},
@@ -121,15 +87,22 @@ def test_admin_only_actions_protected_and_audit_logged(
     assert ok_resp.status_code == 200
     assert ok_resp.json()["verification_status"] == "VERIFIED"
 
-    audit_rows = db_session.scalars(
-        select(AuditEvent).where(AuditEvent.action == "ADMIN_BUYER_VERIFIED")
-    ).all()
+    async def _check_audit() -> list[dict[str, object]]:
+        db = get_database()
+        rows = await db[collections.AUDIT_EVENTS].find(
+            {"action": "ADMIN_BUYER_VERIFIED"}
+        ).to_list(length=10)
+        await reset_mongo_clients()
+        return rows
+
+    audit_rows = asyncio.run(_check_audit())
     assert len(audit_rows) == 1
-    assert audit_rows[0].actor_user_id == admin.id
+    assert audit_rows[0]["actor_user_id"] == str(admin.id)
 
 
-def test_duplicate_notifications_prevented_and_telephone_not_falsely_claimed(
-    db_session: Session,
+@pytest.mark.asyncio
+async def test_duplicate_notifications_prevented_and_telephone_not_falsely_claimed(
+    mongo_db: AsyncDatabase[dict[str, Any]],
 ) -> None:
     user = User(
         email="notif_u@example.com",
@@ -137,13 +110,12 @@ def test_duplicate_notifications_prevented_and_telephone_not_falsely_claimed(
         full_name="Notif Farmer",
         role=UserRole.FARMER,
         password_hash=hash_secret("Password!123"),
+        pin_hash=hash_secret("1234"),
     )
-    db_session.add(user)
-    db_session.commit()
+    await mongo_db[collections.USERS].insert_one(user.to_mongo())
 
-    # Emit duplicate event_id twice
-    emit_notification_outbox(
-        db_session,
+    await emit_notification_outbox(
+        mongo_db,
         event_id="auction-closed-evt-1",
         event_type="AUCTION_CLOSED",
         recipient_user_ids=[user.id],
@@ -151,8 +123,8 @@ def test_duplicate_notifications_prevented_and_telephone_not_falsely_claimed(
         body="Your tomato auction closed.",
         channels=["in_app", "telephone"],
     )
-    emit_notification_outbox(
-        db_session,
+    await emit_notification_outbox(
+        mongo_db,
         event_id="auction-closed-evt-1",
         event_type="AUCTION_CLOSED",
         recipient_user_ids=[user.id],
@@ -160,15 +132,14 @@ def test_duplicate_notifications_prevented_and_telephone_not_falsely_claimed(
         body="Your tomato auction closed.",
         channels=["in_app", "telephone"],
     )
-    db_session.commit()
 
-    created = process_notification_outbox(db_session)
-    db_session.commit()
+    created = await process_notification_outbox(mongo_db)
     assert created == 2
 
-    rows = db_session.scalars(
-        select(Notification).where(Notification.user_id == user.id)
-    ).all()
+    docs = await mongo_db[collections.NOTIFICATIONS].find(
+        {"user_id": str(user.id)}
+    ).to_list(length=20)
+    rows = [n for d in docs if (n := Notification.from_mongo(d)) is not None]
     assert len(rows) == 2
     by_channel = {r.channel: r for r in rows}
     assert by_channel["in_app"].status == "DELIVERED"
@@ -177,7 +148,7 @@ def test_duplicate_notifications_prevented_and_telephone_not_falsely_claimed(
 
 
 def test_impact_analytics_distinguishes_allocated_collected_cancelled_demo_and_ist_dates(
-    api_client: TestClient, db_session: Session
+    client: TestClient,
 ) -> None:
     admin = User(
         email="an_adm@example.com",
@@ -185,6 +156,7 @@ def test_impact_analytics_distinguishes_allocated_collected_cancelled_demo_and_i
         full_name="Analytics Admin",
         role=UserRole.ADMIN,
         password_hash=hash_secret("Password!123"),
+        pin_hash=hash_secret("1234"),
     )
     farmer = User(
         email="an_frm@example.com",
@@ -192,6 +164,7 @@ def test_impact_analytics_distinguishes_allocated_collected_cancelled_demo_and_i
         full_name="Analytics Farmer",
         role=UserRole.FARMER,
         password_hash=hash_secret("Password!123"),
+        pin_hash=hash_secret("1234"),
     )
     buyer = User(
         email="an_buy@example.com",
@@ -199,14 +172,13 @@ def test_impact_analytics_distinguishes_allocated_collected_cancelled_demo_and_i
         full_name="Analytics Buyer",
         role=UserRole.BUYER,
         password_hash=hash_secret("Password!123"),
+        pin_hash=hash_secret("1234"),
     )
-    crop = CropCatalog(code="TOMATO", name_en="Tomato", name_te="టమాటా", default_shelf_life_hours=48)
-    db_session.add_all([admin, farmer, buyer, crop])
-    db_session.flush()
+    crop = CropCatalog(
+        code="TOMATO", name_en="Tomato", name_te="టమాటా", default_shelf_life_hours=48
+    )
 
-    # 2026-11-25 19:00 UTC == 2026-11-26 00:30 IST (inside 2026-11-26 IST)
     in_ist_day = datetime(2026, 11, 25, 19, 0, 0, tzinfo=UTC)
-    # 2026-11-25 17:00 UTC == 2026-11-25 22:30 IST (outside 2026-11-26 IST)
     prev_ist_day = datetime(2026, 11, 25, 17, 0, 0, tzinfo=UTC)
 
     prod_listing = ProduceListing(
@@ -261,9 +233,6 @@ def test_impact_analytics_distinguishes_allocated_collected_cancelled_demo_and_i
         is_simulated=True,
         created_at=in_ist_day,
     )
-    db_session.add_all([prod_listing, prev_listing, demo_listing])
-    db_session.flush()
-
     auction = Auction(
         listing_id=prod_listing.id,
         status=AuctionStatus.CLOSED,
@@ -272,9 +241,6 @@ def test_impact_analytics_distinguishes_allocated_collected_cancelled_demo_and_i
         ends_at=in_ist_day + timedelta(hours=1),
         hard_close_at=in_ist_day + timedelta(hours=2),
     )
-    db_session.add(auction)
-    db_session.flush()
-
     run = AllocationRun(
         auction_id=auction.id,
         status=AllocationRunStatus.SOLVED,
@@ -282,9 +248,6 @@ def test_impact_analytics_distinguishes_allocated_collected_cancelled_demo_and_i
         is_approved=True,
         approved_at=in_ist_day,
     )
-    db_session.add(run)
-    db_session.flush()
-
     alloc_collected = Allocation(
         allocation_run_id=run.id,
         auction_id=auction.id,
@@ -301,9 +264,6 @@ def test_impact_analytics_distinguishes_allocated_collected_cancelled_demo_and_i
         unit_price_paise_per_kg=2500,
         transport_cost_paise=0,
     )
-    db_session.add_all([alloc_collected, alloc_cancelled])
-    db_session.flush()
-
     order_collected = Order(
         allocation_id=alloc_collected.id,
         listing_id=prod_listing.id,
@@ -330,28 +290,43 @@ def test_impact_analytics_distinguishes_allocated_collected_cancelled_demo_and_i
         is_simulated=False,
         created_at=in_ist_day,
     )
-    db_session.add_all([order_collected, order_cancelled])
-    db_session.flush()
-
-    db_session.add(
-        CollectionRecord(
-            order_id=order_collected.id,
-            collected_quantity_grams=40_000,
-            collected_at=in_ist_day + timedelta(hours=2),
-            recorded_by_user_id=farmer.id,
-        )
+    col_rec = CollectionRecord(
+        order_id=order_collected.id,
+        collected_quantity_grams=40_000,
+        collected_at=in_ist_day + timedelta(hours=2),
+        recorded_by_user_id=farmer.id,
     )
-    db_session.add(
-        DisputeCase(
-            order_id=order_cancelled.id,
-            raised_by_user_id=farmer.id,
-            reason="Buyer cancelled last minute",
-        )
+    dispute = DisputeCase(
+        order_id=order_cancelled.id,
+        raised_by_user_id=farmer.id,
+        reason="Buyer cancelled last minute",
     )
-    db_session.commit()
 
-    admin_token = _login(api_client, "an_adm@example.com")
-    resp = api_client.get(
+    async def _seed() -> None:
+        db = get_database()
+        await db[collections.USERS].insert_many(
+            [admin.to_mongo(), farmer.to_mongo(), buyer.to_mongo()]
+        )
+        await db[collections.CROP_CATALOG].insert_one(crop.to_mongo())
+        await db[collections.PRODUCE_LISTINGS].insert_many(
+            [prod_listing.to_mongo(), prev_listing.to_mongo(), demo_listing.to_mongo()]
+        )
+        await db[collections.AUCTIONS].insert_one(auction.to_mongo())
+        await db[collections.ALLOCATION_RUNS].insert_one(run.to_mongo())
+        await db[collections.ALLOCATIONS].insert_many(
+            [alloc_collected.to_mongo(), alloc_cancelled.to_mongo()]
+        )
+        await db[collections.ORDERS].insert_many(
+            [order_collected.to_mongo(), order_cancelled.to_mongo()]
+        )
+        await db[collections.COLLECTION_RECORDS].insert_one(col_rec.to_mongo())
+        await db[collections.DISPUTE_CASES].insert_one(dispute.to_mongo())
+        await reset_mongo_clients()
+
+    asyncio.run(_seed())
+
+    admin_token = _login(client, "+919400000020")
+    resp = client.get(
         "/api/v1/analytics/impact?start_date=2026-11-26&end_date=2026-11-26&include_simulated=true",
         headers={"Authorization": f"Bearer {admin_token}"},
     )
@@ -359,27 +334,22 @@ def test_impact_analytics_distinguishes_allocated_collected_cancelled_demo_and_i
     body = resp.json()
     prod = body["production"]
 
-    # Date filter in IST includes only 100kg listing, excludes 50kg prev-IST-day and 999kg demo
     assert prod["produce_listed_grams"] == 100_000
     assert prod["produce_allocated_grams"] == 80_000
     assert prod["produce_collected_grams"] == 40_000
     assert prod["cancelled_quantity_grams"] == 40_000
-    # Allocated != collected; 24h non-recovered collected produce is surplus collected
     assert prod["surplus_produce_collected_grams"] == 40_000
     assert prod["rescued_from_waste_grams"] == 0
-    # Cancelled order (100_000 paise) is NOT counted as completed sales
     assert prod["gross_transaction_value_paise"] == 100_000
     assert prod["estimated_net_sales_revenue_paise"] == 100_000
     assert prod["buyer_completion_rate_percent"] == 50.0
 
-    # Demo metrics are strictly separated and labelled
     demo = body["demo_simulated"]
     assert demo["is_simulated"] is True
     assert demo["produce_listed_grams"] == 999_000
     assert "Simulated" in demo["dataset_label"]
 
-    # Overview matches DB records
-    ov = api_client.get(
+    ov = client.get(
         "/api/v1/admin/overview",
         headers={"Authorization": f"Bearer {admin_token}"},
     )

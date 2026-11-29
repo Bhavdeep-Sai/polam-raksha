@@ -1,25 +1,28 @@
 import uuid
 from datetime import UTC, timedelta
+from typing import Any
 
 from fastapi import status
-from sqlalchemy import delete, select
-from sqlalchemy.orm import Session
+from pymongo import ASCENDING
+from pymongo.asynchronous.database import AsyncDatabase
 
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.security import hash_secret
-from app.modules.allocation.models import Allocation, AllocationRun
+from app.db import collections
 from app.modules.allocation.schemas import RunAllocationRequest
 from app.modules.allocation.service import approve_allocation_run, run_allocation_for_auction
 from app.modules.allocation.solver import AllocationStrategy
-from app.modules.auctions.models import Auction, AuctionStatus, BidRevision
+from app.modules.auctions.models import Auction, AuctionStatus
 from app.modules.auctions.schemas import PlaceBidRequest
 from app.modules.auctions.service import place_or_revise_bid
+from app.modules.auth.service import record_audit_event
 from app.modules.listings.models import CropCatalog, ListingStatus, ProduceListing
-from app.modules.notifications.service import emit_notification_outbox, process_notification_outbox
-from app.modules.orders.models import CollectionRecord, DisputeCase, Order, OrderStatus
-from app.modules.reliability.models import BuyerReliabilityEvent
-from app.modules.system.models import AuditEvent
+from app.modules.notifications.service import process_notification_outbox
+from app.modules.orders.models import Order, OrderStatus
+from app.modules.orders.recovery import recover_released_inventory
+from app.modules.orders.schemas import CancelOrderRequest, CollectOrderRequest
+from app.modules.orders.service import cancel_order, collect_order
 from app.modules.users.models import BuyerProfile, FarmerProfile, User, UserRole
 from app.shared.time import utc_now
 from app.workers.jobs import close_auction_idempotent
@@ -36,22 +39,29 @@ def ensure_demo_mode(settings: Settings) -> None:
         )
 
 
-def _record_demo_audit(
-    db: Session, *, admin: User, action: str, resource_id: str, detail: str
+async def _record_demo_audit(
+    db: AsyncDatabase[dict[str, Any]],
+    *,
+    admin: User,
+    action: str,
+    resource_id: str,
+    detail: str,
 ) -> None:
-    db.add(
-        AuditEvent(
-            actor_user_id=admin.id,
-            action=action,
-            resource_type="demo_scenario",
-            resource_id=resource_id,
-            metadata_json={"detail": detail, "demo_mode": True},
-        )
+    await record_audit_event(
+        db,
+        actor_user_id=admin.id,
+        action=action,
+        resource_type="demo_scenario",
+        resource_id=resource_id,
+        metadata={"detail": detail, "demo_mode": True},
     )
 
 
-def _ensure_demo_actors(db: Session) -> tuple[User, list[User], CropCatalog]:
-    crop = db.scalar(select(CropCatalog).where(CropCatalog.code == "TOMATO"))
+async def _ensure_demo_actors(
+    db: AsyncDatabase[dict[str, Any]],
+) -> tuple[User, list[User], CropCatalog]:
+    crop_doc = await db[collections.CROP_CATALOG].find_one({"code": "TOMATO"})
+    crop = CropCatalog.from_mongo(crop_doc)
     if crop is None:
         crop = CropCatalog(
             code="TOMATO",
@@ -59,10 +69,12 @@ def _ensure_demo_actors(db: Session) -> tuple[User, list[User], CropCatalog]:
             name_te="టమాటా",
             default_shelf_life_hours=48,
         )
-        db.add(crop)
-        db.flush()
+        await db[collections.CROP_CATALOG].insert_one(crop.to_mongo())
 
-    farmer = db.scalar(select(User).where(User.email == "demo.farmer1@polamraksha.local"))
+    farmer_doc = await db[collections.USERS].find_one(
+        {"email": "demo.farmer1@polamraksha.local"}
+    )
+    farmer = User.from_mongo(farmer_doc)
     if farmer is None:
         farmer = User(
             email="demo.farmer1@polamraksha.local",
@@ -72,20 +84,19 @@ def _ensure_demo_actors(db: Session) -> tuple[User, list[User], CropCatalog]:
             role=UserRole.FARMER,
             password_hash=hash_secret("DemoFarmer#2026"),
             pin_hash=hash_secret("1234"),
+            is_phone_verified=True,
         )
-        db.add(farmer)
-        db.flush()
-        db.add(
-            FarmerProfile(
-                user_id=farmer.id,
-                village="Tadikonda",
-                mandal="Tadikonda",
-                district="Guntur",
-                exact_pickup_address="[SIMULATED] Plot 14, Tadikonda Road, Guntur",
-                approx_latitude=16.42,
-                approx_longitude=80.45,
-            )
+        await db[collections.USERS].insert_one(farmer.to_mongo())
+        profile = FarmerProfile(
+            user_id=farmer.id,
+            village="Tadikonda",
+            mandal="Tadikonda",
+            district="Guntur",
+            exact_pickup_address="[SIMULATED] Plot 14, Tadikonda Road, Guntur",
+            approx_latitude=16.42,
+            approx_longitude=80.45,
         )
+        await db[collections.FARMER_PROFILES].insert_one(profile.to_mongo())
 
     buyers: list[User] = []
     for idx, (email, phone, name, bname) in enumerate(
@@ -96,7 +107,8 @@ def _ensure_demo_actors(db: Session) -> tuple[User, list[User], CropCatalog]:
         ],
         start=1,
     ):
-        buyer = db.scalar(select(User).where(User.email == email))
+        buyer_doc = await db[collections.USERS].find_one({"email": email})
+        buyer = User.from_mongo(buyer_doc)
         if buyer is None:
             buyer = User(
                 email=email,
@@ -105,30 +117,28 @@ def _ensure_demo_actors(db: Session) -> tuple[User, list[User], CropCatalog]:
                 preferred_language="en",
                 role=UserRole.BUYER,
                 password_hash=hash_secret("DemoBuyer#2026"),
+                is_phone_verified=True,
             )
-            db.add(buyer)
-            db.flush()
-            db.add(
-                BuyerProfile(
-                    user_id=buyer.id,
-                    business_name=bname,
-                    district="Guntur",
-                    verification_status="VERIFIED",
-                    reliability_score=95 - idx * 3,
-                )
+            await db[collections.USERS].insert_one(buyer.to_mongo())
+            bp = BuyerProfile(
+                user_id=buyer.id,
+                business_name=bname,
+                district="Guntur",
+                verification_status="VERIFIED",
+                reliability_score=95 - idx * 3,
             )
+            await db[collections.BUYER_PROFILES].insert_one(bp.to_mongo())
         buyers.append(buyer)
 
-    db.flush()
     return farmer, buyers, crop
 
 
-def start_demo_scenario(
-    db: Session, *, admin: User, settings: Settings
+async def start_demo_scenario(
+    db: AsyncDatabase[dict[str, Any]], *, admin: User, settings: Settings
 ) -> dict[str, object]:
     """Create a 300 kg Tomato demo listing with accelerated auction duration."""
     now = utc_now()
-    farmer, _buyers, crop = _ensure_demo_actors(db)
+    farmer, _buyers, crop = await _ensure_demo_actors(db)
     duration_sec = settings.demo_auction_duration_seconds
 
     listing = ProduceListing(
@@ -152,8 +162,7 @@ def start_demo_scenario(
         urgency_option="WITHIN_12H",
         is_simulated=True,
     )
-    db.add(listing)
-    db.flush()
+    await db[collections.PRODUCE_LISTINGS].insert_one(listing.to_mongo())
 
     auction = Auction(
         listing_id=listing.id,
@@ -164,17 +173,15 @@ def start_demo_scenario(
         ends_at=now + timedelta(seconds=duration_sec),
         hard_close_at=now + timedelta(seconds=duration_sec + 60),
     )
-    db.add(auction)
-    db.flush()
+    await db[collections.AUCTIONS].insert_one(auction.to_mongo())
 
-    _record_demo_audit(
+    await _record_demo_audit(
         db,
         admin=admin,
         action="DEMO_SCENARIO_STARTED",
         resource_id=str(listing.id),
         detail=f"Started 300 kg Tomato demo listing with {duration_sec}s auction",
     )
-    db.commit()
     return {
         "listing_id": str(listing.id),
         "auction_id": str(auction.id),
@@ -183,12 +190,12 @@ def start_demo_scenario(
     }
 
 
-def simulate_demo_bids(
-    db: Session, *, admin: User, auction_id: uuid.UUID
+async def simulate_demo_bids(
+    db: AsyncDatabase[dict[str, Any]], *, admin: User, auction_id: uuid.UUID
 ) -> dict[str, object]:
     """Submit competitive offers from 3 demo buyers + 1 bid increase via domain service."""
     now = utc_now()
-    _farmer, buyers, _crop = _ensure_demo_actors(db)
+    _farmer, buyers, _crop = await _ensure_demo_actors(db)
 
     specs = [
         (buyers[0], 2200, 150_000, 50_000, f"demo-b1-r1-{auction_id}"),
@@ -197,7 +204,7 @@ def simulate_demo_bids(
         (buyers[0], 2500, 180_000, 50_000, f"demo-b1-r2-{auction_id}"),
     ]
     for buyer, price, max_g, min_g, idem in specs:
-        place_or_revise_bid(
+        await place_or_revise_bid(
             db,
             auction_id=auction_id,
             buyer=buyer,
@@ -213,22 +220,22 @@ def simulate_demo_bids(
             ),
         )
 
-    _record_demo_audit(
+    await _record_demo_audit(
         db,
         admin=admin,
         action="DEMO_BIDS_SIMULATED",
         resource_id=str(auction_id),
         detail="Simulated 3 buyers + 1 competitive bid increase",
     )
-    db.commit()
     return {"auction_id": str(auction_id), "bids_placed": len(specs)}
 
 
-def advance_demo_auction_and_allocate(
-    db: Session, *, admin: User, auction_id: uuid.UUID
+async def advance_demo_auction_and_allocate(
+    db: AsyncDatabase[dict[str, Any]], *, admin: User, auction_id: uuid.UUID
 ) -> dict[str, object]:
     """Close demo auction at accelerated deadline, run CP-SAT allocation, and approve."""
-    auction = db.scalar(select(Auction).where(Auction.id == auction_id))
+    auction_doc = await db[collections.AUCTIONS].find_one({"_id": str(auction_id)})
+    auction = Auction.from_mongo(auction_doc)
     if auction is None:
         raise AppError(
             code="auction_not_found",
@@ -243,65 +250,68 @@ def advance_demo_auction_and_allocate(
             else auction.ends_at
         )
         close_time = max(now, ends_at + timedelta(seconds=1))
-        close_auction_idempotent(db, auction_id=auction.id, now=close_time)
-        db.commit()
+        await close_auction_idempotent(db, auction_id=auction.id, now=close_time)
 
-    farmer = db.scalar(select(User).where(User.email == "demo.farmer1@polamraksha.local"))
+    farmer_doc = await db[collections.USERS].find_one(
+        {"email": "demo.farmer1@polamraksha.local"}
+    )
+    farmer = User.from_mongo(farmer_doc)
     if farmer is None:
         raise AppError(code="demo_farmer_missing", message="Demo farmer missing", status_code=404)
 
-    run_resp = run_allocation_for_auction(
+    run_resp = await run_allocation_for_auction(
         db,
         auction_id=auction.id,
         payload=RunAllocationRequest(strategy=AllocationStrategy.REVENUE_FIRST),
         current_user=farmer,
     )
-    approved_resp = approve_allocation_run(db, run_id=run_resp.id, current_user=farmer)
+    approved_resp = await approve_allocation_run(db, run_id=run_resp.id, current_user=farmer)
 
-    orders = list(
-        db.scalars(select(Order).where(Order.listing_id == auction.listing_id)).all()
+    res = await db[collections.ORDERS].update_many(
+        {"listing_id": str(auction.listing_id)},
+        {"$set": {"is_simulated": True, "status": OrderStatus.CONFIRMED.value, "updated_at": now}},
     )
-    for o in orders:
-        o.is_simulated = True
-        o.status = OrderStatus.CONFIRMED
 
-    _record_demo_audit(
+    await _record_demo_audit(
         db,
         admin=admin,
         action="DEMO_AUCTION_ALLOCATED",
         resource_id=str(auction.id),
         detail=(
             f"Closed auction, ran CP-SAT ({approved_resp.solver_status}), "
-            f"confirmed {len(orders)} orders"
+            f"confirmed {res.modified_count} orders"
         ),
     )
-    db.commit()
     return {
         "auction_id": str(auction.id),
         "allocation_run_id": str(approved_resp.id),
         "solver_status": approved_resp.solver_status,
-        "orders_created": len(orders),
+        "orders_created": res.modified_count,
     }
 
 
-def simulate_demo_cancellation_and_recovery(
-    db: Session, *, admin: User, auction_id: uuid.UUID
+async def simulate_demo_cancellation_and_recovery(
+    db: AsyncDatabase[dict[str, Any]], *, admin: User, auction_id: uuid.UUID
 ) -> dict[str, object]:
     """Cancel one confirmed demo order, release only its qty, and re-allocate standby buyer."""
-    auction = db.scalar(select(Auction).where(Auction.id == auction_id))
+    auction_doc = await db[collections.AUCTIONS].find_one({"_id": str(auction_id)})
+    auction = Auction.from_mongo(auction_doc)
     if auction is None:
         raise AppError(code="auction_not_found", message="Auction not found", status_code=404)
-    listing = db.scalar(select(ProduceListing).where(ProduceListing.id == auction.listing_id))
+    listing_doc = await db[collections.PRODUCE_LISTINGS].find_one(
+        {"_id": str(auction.listing_id)}
+    )
+    listing = ProduceListing.from_mongo(listing_doc)
     if listing is None:
         raise AppError(code="listing_not_found", message="Listing not found", status_code=404)
 
-    orders = list(
-        db.scalars(
-            select(Order)
-            .where(Order.listing_id == listing.id, Order.status == OrderStatus.CONFIRMED)
-            .order_by(Order.quantity_grams.asc())
-        ).all()
+    order_docs = await (
+        db[collections.ORDERS]
+        .find({"listing_id": str(listing.id), "status": OrderStatus.CONFIRMED.value})
+        .sort("quantity_grams", ASCENDING)
+        .to_list(length=50)
     )
+    orders = [o for d in order_docs if (o := Order.from_mongo(d)) is not None]
     if not orders:
         raise AppError(
             code="no_confirmed_demo_orders",
@@ -311,73 +321,39 @@ def simulate_demo_cancellation_and_recovery(
 
     cancelled_order = orders[0]
     cancelled_qty = cancelled_order.quantity_grams
-    cancelled_order.status = OrderStatus.CANCELLED_BY_BUYER
-    listing.reserved_quantity_grams = max(0, listing.reserved_quantity_grams - cancelled_qty)
-    listing.available_quantity_grams += cancelled_qty
-    listing.status = ListingStatus.PARTIALLY_ALLOCATED
 
-    db.add(
-        BuyerReliabilityEvent(
-            buyer_id=cancelled_order.buyer_id,
-            order_id=cancelled_order.id,
-            event_type="DEMO_BUYER_CANCELLATION",
-            score_delta=-10,
-            reason="Simulated buyer cancellation for recovery demonstration",
-        )
+    await cancel_order(
+        db,
+        order_id=cancelled_order.id,
+        payload=CancelOrderRequest(
+            reason="Simulated buyer cancellation for recovery demonstration"
+        ),
+        current_user=admin,
+        trigger_recovery=False,
     )
 
-    # Mark cancelling buyer's bid ineligible so standby buyer receives recovery offer
-    bad_bids = db.scalars(
-        select(BidRevision).where(
-            BidRevision.auction_id == auction.id,
-            BidRevision.buyer_id == cancelled_order.buyer_id,
-        )
-    ).all()
-    for b in bad_bids:
-        b.is_active = False
-
-    emit_notification_outbox(
+    outcome = await recover_released_inventory(
         db,
-        event_id=f"demo-cancel-{cancelled_order.id}",
-        event_type="BUYER_CANCELLATION",
-        recipient_user_ids=[listing.farmer_id],
-        title="Buyer Cancelled Order",
-        body=f"{cancelled_qty / 1000:.1f} kg released for standby recovery.",
-    )
-    process_notification_outbox(db)
-    db.commit()
-
-    # Run recovery allocation for released quantity
-    farmer = db.scalar(select(User).where(User.id == listing.farmer_id))
-    assert farmer is not None
-    rec_run = run_allocation_for_auction(
-        db,
+        listing_id=listing.id,
         auction_id=auction.id,
-        payload=RunAllocationRequest(strategy=AllocationStrategy.RESCUE_FIRST),
-        current_user=farmer,
+        cancelled_order_id=cancelled_order.id,
+        cancelling_buyer_id=cancelled_order.buyer_id,
+        released_grams=cancelled_qty,
+        actor_user_id=admin.id,
+        now=utc_now(),
+        auto_approve=True,
+        is_simulated=True,
     )
-    recovered_orders = 0
-    if rec_run.allocations:
-        approve_allocation_run(db, run_id=rec_run.id, current_user=farmer)
-        new_orders = db.scalars(
-            select(Order).where(
-                Order.listing_id == listing.id,
-                Order.status == OrderStatus.PENDING_CONFIRMATION,
-            )
-        ).all()
-        for no in new_orders:
-            no.is_simulated = True
-            no.status = OrderStatus.RECOVERED
-            recovered_orders += 1
+    await process_notification_outbox(db)
+    recovered_orders = len(outcome.recovered_order_ids)
 
-    _record_demo_audit(
+    await _record_demo_audit(
         db,
         admin=admin,
         action="DEMO_RECOVERY_EXECUTED",
         resource_id=str(cancelled_order.id),
         detail=f"Released {cancelled_qty}g and created {recovered_orders} recovery order(s)",
     )
-    db.commit()
     return {
         "cancelled_order_id": str(cancelled_order.id),
         "released_grams": cancelled_qty,
@@ -385,95 +361,101 @@ def simulate_demo_cancellation_and_recovery(
     }
 
 
-def record_demo_collection(
-    db: Session, *, admin: User, auction_id: uuid.UUID
+async def record_demo_collection(
+    db: AsyncDatabase[dict[str, Any]], *, admin: User, auction_id: uuid.UUID
 ) -> dict[str, object]:
     """Record collection on confirmed/recovered demo orders so analytics update."""
-    auction = db.scalar(select(Auction).where(Auction.id == auction_id))
+    auction_doc = await db[collections.AUCTIONS].find_one({"_id": str(auction_id)})
+    auction = Auction.from_mongo(auction_doc)
     if auction is None:
         raise AppError(code="auction_not_found", message="Auction not found", status_code=404)
-    listing = db.scalar(select(ProduceListing).where(ProduceListing.id == auction.listing_id))
+    listing_doc = await db[collections.PRODUCE_LISTINGS].find_one(
+        {"_id": str(auction.listing_id)}
+    )
+    listing = ProduceListing.from_mongo(listing_doc)
     if listing is None:
         raise AppError(code="listing_not_found", message="Listing not found", status_code=404)
 
-    orders = list(
-        db.scalars(
-            select(Order).where(
-                Order.listing_id == listing.id,
-                Order.status.in_([OrderStatus.CONFIRMED, OrderStatus.RECOVERED]),
-            )
-        ).all()
-    )
+    order_docs = await db[collections.ORDERS].find(
+        {
+            "listing_id": str(listing.id),
+            "status": {"$in": [OrderStatus.CONFIRMED.value, OrderStatus.RECOVERED.value]},
+        }
+    ).to_list(length=100)
+    orders = [o for d in order_docs if (o := Order.from_mongo(d)) is not None]
+
     collected_total = 0
     for o in orders:
-        existing_col = db.scalar(select(CollectionRecord).where(CollectionRecord.order_id == o.id))
-        if existing_col is None:
-            db.add(
-                CollectionRecord(
-                    order_id=o.id,
-                    collected_quantity_grams=o.quantity_grams,
-                    recorded_by_user_id=listing.farmer_id,
-                    notes="[SIMULATED] Demo collection recorded",
-                )
-            )
-            listing.reserved_quantity_grams = max(
-                0, listing.reserved_quantity_grams - o.quantity_grams
-            )
-            listing.collected_quantity_grams += o.quantity_grams
-            collected_total += o.quantity_grams
-        if o.status == OrderStatus.CONFIRMED:
-            o.status = OrderStatus.COLLECTED
+        await collect_order(
+            db,
+            order_id=o.id,
+            payload=CollectOrderRequest(
+                collected_quantity_grams=o.quantity_grams,
+                notes="[SIMULATED] Demo collection recorded",
+            ),
+            current_user=admin,
+        )
+        collected_total += o.quantity_grams
 
-    if listing.available_quantity_grams == 0 and listing.reserved_quantity_grams == 0:
-        listing.status = ListingStatus.COMPLETED
-
-    _record_demo_audit(
+    await _record_demo_audit(
         db,
         admin=admin,
         action="DEMO_COLLECTION_RECORDED",
         resource_id=str(listing.id),
         detail=f"Recorded {collected_total}g collected across {len(orders)} orders",
     )
-    db.commit()
     return {"listing_id": str(listing.id), "collected_grams": collected_total}
 
 
-def reset_demo_only_data(db: Session, *, admin: User) -> dict[str, object]:
+async def reset_demo_only_data(
+    db: AsyncDatabase[dict[str, Any]], *, admin: User
+) -> dict[str, object]:
     """Safely delete ONLY is_simulated=True demo records; never touch production data."""
-    sim_listing_ids = list(
-        db.scalars(select(ProduceListing.id).where(ProduceListing.is_simulated.is_(True))).all()
-    )
+    sim_listing_docs = await db[collections.PRODUCE_LISTINGS].find(
+        {"is_simulated": True}, {"_id": 1}
+    ).to_list(length=5000)
+    sim_listing_ids = [d["_id"] for d in sim_listing_docs]
+
     if sim_listing_ids:
-        sim_order_ids = list(
-            db.scalars(select(Order.id).where(Order.listing_id.in_(sim_listing_ids))).all()
-        )
+        sim_order_docs = await db[collections.ORDERS].find(
+            {"listing_id": {"$in": sim_listing_ids}}, {"_id": 1}
+        ).to_list(length=10000)
+        sim_order_ids = [d["_id"] for d in sim_order_docs]
         if sim_order_ids:
-            db.execute(delete(CollectionRecord).where(CollectionRecord.order_id.in_(sim_order_ids)))
-            db.execute(delete(DisputeCase).where(DisputeCase.order_id.in_(sim_order_ids)))
-            db.execute(
-                delete(BuyerReliabilityEvent).where(
-                    BuyerReliabilityEvent.order_id.in_(sim_order_ids)
-                )
+            await db[collections.COLLECTION_RECORDS].delete_many(
+                {"order_id": {"$in": sim_order_ids}}
             )
-            db.execute(delete(Order).where(Order.id.in_(sim_order_ids)))
+            await db[collections.DISPUTE_CASES].delete_many(
+                {"order_id": {"$in": sim_order_ids}}
+            )
+            await db[collections.BUYER_RELIABILITY_EVENTS].delete_many(
+                {"order_id": {"$in": sim_order_ids}}
+            )
+            await db[collections.ORDERS].delete_many({"_id": {"$in": sim_order_ids}})
 
-        sim_auction_ids = list(
-            db.scalars(select(Auction.id).where(Auction.listing_id.in_(sim_listing_ids))).all()
-        )
+        sim_auction_docs = await db[collections.AUCTIONS].find(
+            {"listing_id": {"$in": sim_listing_ids}}, {"_id": 1}
+        ).to_list(length=5000)
+        sim_auction_ids = [d["_id"] for d in sim_auction_docs]
         if sim_auction_ids:
-            db.execute(delete(Allocation).where(Allocation.auction_id.in_(sim_auction_ids)))
-            db.execute(delete(AllocationRun).where(AllocationRun.auction_id.in_(sim_auction_ids)))
-            db.execute(delete(BidRevision).where(BidRevision.auction_id.in_(sim_auction_ids)))
-            db.execute(delete(Auction).where(Auction.id.in_(sim_auction_ids)))
+            await db[collections.ALLOCATIONS].delete_many(
+                {"auction_id": {"$in": sim_auction_ids}}
+            )
+            await db[collections.ALLOCATION_RUNS].delete_many(
+                {"auction_id": {"$in": sim_auction_ids}}
+            )
+            await db[collections.BID_REVISIONS].delete_many(
+                {"auction_id": {"$in": sim_auction_ids}}
+            )
+            await db[collections.AUCTIONS].delete_many({"_id": {"$in": sim_auction_ids}})
 
-        db.execute(delete(ProduceListing).where(ProduceListing.id.in_(sim_listing_ids)))
+        await db[collections.PRODUCE_LISTINGS].delete_many({"_id": {"$in": sim_listing_ids}})
 
-    _record_demo_audit(
+    await _record_demo_audit(
         db,
         admin=admin,
         action="DEMO_DATA_RESET",
         resource_id="simulated_only",
         detail=f"Cleared {len(sim_listing_ids)} simulated listings (production untouched)",
     )
-    db.commit()
     return {"cleared_simulated_listings": len(sim_listing_ids)}

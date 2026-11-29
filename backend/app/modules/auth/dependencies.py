@@ -1,25 +1,25 @@
 import uuid
-from collections.abc import Callable
-from typing import Annotated
+from collections.abc import Awaitable, Callable
+from typing import Annotated, Any
 
 import jwt
 from fastapi import Depends, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from pymongo.asynchronous.database import AsyncDatabase
 
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.core.security import decode_access_token
-from app.db.session import get_db
-from app.modules.users.models import AssistedAccessRelationship, User, UserRole
+from app.db import collections
+from app.db.mongo import get_db
+from app.modules.users.models import User, UserRole
 
 _bearer_scheme = HTTPBearer(auto_error=False)
 
 
-def get_current_user(
+async def get_current_user(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)],
-    db: Annotated[Session, Depends(get_db)],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> User:
     """Validate Bearer JWT and return the authenticated active User."""
@@ -40,7 +40,8 @@ def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
         ) from exc
 
-    user = db.scalar(select(User).where(User.id == user_id))
+    user_doc = await db[collections.USERS].find_one({"_id": str(user_id)})
+    user = User.from_mongo(user_doc)
     if user is None or not user.is_active:
         raise AppError(
             code="inactive_or_missing_user",
@@ -50,21 +51,21 @@ def get_current_user(
     return user
 
 
-def get_optional_current_user(
+async def get_optional_current_user(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)],
-    db: Annotated[Session, Depends(get_db)],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> User | None:
     """Return the authenticated active User if a Bearer token is supplied, else None."""
     if credentials is None or not credentials.credentials:
         return None
-    return get_current_user(credentials=credentials, db=db, settings=settings)
+    return await get_current_user(credentials=credentials, db=db, settings=settings)
 
 
-def require_roles(*allowed_roles: UserRole) -> Callable[[User], User]:
+def require_roles(*allowed_roles: UserRole) -> Callable[[User], Awaitable[User]]:
     """Return a FastAPI dependency enforcing that current_user has one of allowed_roles."""
 
-    def _check_role(
+    async def _check_role(
         current_user: Annotated[User, Depends(get_current_user)],
     ) -> User:
         if current_user.role not in allowed_roles:
@@ -78,11 +79,11 @@ def require_roles(*allowed_roles: UserRole) -> Callable[[User], User]:
     return _check_role
 
 
-def authorize_farmer_access(
+async def authorize_farmer_access(
     *,
     farmer_id: uuid.UUID,
     current_user: User,
-    db: Session,
+    db: AsyncDatabase[dict[str, Any]],
 ) -> User:
     """Enforce farmer ownership or explicit active operator assisted-access."""
     if current_user.role == UserRole.FARMER:
@@ -95,12 +96,12 @@ def authorize_farmer_access(
         return current_user
 
     if current_user.role == UserRole.OPERATOR:
-        assignment = db.scalar(
-            select(AssistedAccessRelationship).where(
-                AssistedAccessRelationship.operator_id == current_user.id,
-                AssistedAccessRelationship.farmer_id == farmer_id,
-                AssistedAccessRelationship.is_active.is_(True),
-            )
+        assignment = await db[collections.ASSISTED_ACCESS_RELATIONSHIPS].find_one(
+            {
+                "operator_id": str(current_user.id),
+                "farmer_id": str(farmer_id),
+                "is_active": True,
+            }
         )
         if assignment is None:
             raise AppError(
@@ -108,9 +109,10 @@ def authorize_farmer_access(
                 message="Operator is not authorized to assist this farmer",
                 status_code=status.HTTP_403_FORBIDDEN,
             )
-        farmer = db.scalar(
-            select(User).where(User.id == farmer_id, User.role == UserRole.FARMER)
+        farmer_doc = await db[collections.USERS].find_one(
+            {"_id": str(farmer_id), "role": UserRole.FARMER.value}
         )
+        farmer = User.from_mongo(farmer_doc)
         if farmer is None:
             raise AppError(
                 code="farmer_not_found",
@@ -120,8 +122,7 @@ def authorize_farmer_access(
         return farmer
 
     raise AppError(
-        code="forbidden_farmer_access",
-        message="Only the farmer or an assigned operator may perform this action",
+        code="forbidden_role",
+        message="This action requires farmer ownership or operator assisted-access",
         status_code=status.HTTP_403_FORBIDDEN,
     )
-

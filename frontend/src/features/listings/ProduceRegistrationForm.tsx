@@ -20,9 +20,10 @@ import {
   useSchedulePreviewMutation,
 } from "@/hooks/queries";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
+import { getLocalizedCropName } from "@/lib/crop";
 import { formatIstDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { ApiError, type SchedulePreviewResponse } from "@/services/api";
+import { apiClient, ApiError, type SchedulePreviewResponse } from "@/services/api";
 
 const listingSchema = z.object({
   crop_id: z.string().uuid("Select a crop"),
@@ -33,7 +34,7 @@ const listingSchema = z.object({
   harvested_at_local: z.string().min(1),
   urgency_option: z.enum(["WITHIN_2H", "WITHIN_6H", "WITHIN_12H", "WITHIN_24H", "CUSTOM"]),
   custom_deadline_local: z.string().optional(),
-  transport_responsibility: z.enum(["BUYER_PICKUP", "FARMER_DELIVERY", "SHARED"]),
+  transport_responsibility: z.enum(["BUYER_PICKUP"]),
   auto_allocate_approved: z.boolean(),
   approx_location_label: z.string().min(2),
   exact_pickup_address: z.string().min(3),
@@ -76,6 +77,9 @@ export function ProduceRegistrationForm({
   const [pendingValues, setPendingValues] = useState<ListingFormValues | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
+  const [photoUploading, setPhotoUploading] = useState(false);
+  const [photoObjectKey, setPhotoObjectKey] = useState<string | null>(null);
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
   const [hasLocalDraft, setHasLocalDraft] = useState<boolean>(() => {
     try {
       return typeof localStorage !== "undefined" && Boolean(localStorage.getItem(OFFLINE_DRAFT_STORAGE_KEY));
@@ -270,7 +274,7 @@ export function ProduceRegistrationForm({
                     )}
                   >
                     <span className="text-base font-bold">
-                      {isTelugu ? crop.name_te : crop.name_en}
+                      {getLocalizedCropName(crop, i18n.language)}
                     </span>
                     <span className={cn("text-xs", active ? "text-white/90" : "text-brand-ink-muted")}>
                       {isTelugu ? crop.name_en : crop.name_te}
@@ -425,8 +429,6 @@ export function ProduceRegistrationForm({
               {...register("transport_responsibility")}
             >
               <option value="BUYER_PICKUP">{t("farmerForm.transportBuyer")}</option>
-              <option value="FARMER_DELIVERY">{t("farmerForm.transportFarmer")}</option>
-              <option value="SHARED">{t("farmerForm.transportShared")}</option>
             </select>
           </AccessibleFormField>
         </div>
@@ -459,12 +461,72 @@ export function ProduceRegistrationForm({
           </AccessibleFormField>
         </div>
 
-        <AccessibleFormField
-          id="listing-photo"
-          label={t("farmerForm.photoUrlLabel")}
-        >
-          <Input id="listing-photo" type="url" {...register("photo_url")} />
-        </AccessibleFormField>
+        <div className="space-y-2 rounded-lg border border-brand-border bg-brand-surface p-3">
+          <label className="block text-sm font-medium text-brand-ink">
+            {t("farmerForm.photoUrlLabel")} ({t("common.optional", "Optional")})
+          </label>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="inline-flex min-h-11 cursor-pointer items-center rounded-md border border-brand-primary px-3 py-2 text-sm font-medium text-brand-primary hover:bg-brand-muted">
+              <span>{photoUploading ? "Uploading..." : "Capture / Choose Photo"}</span>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                capture="environment"
+                className="sr-only"
+                disabled={photoUploading}
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  setApiError(null);
+                  setPhotoUploading(true);
+                  try {
+                    const uploaded = await apiClient.uploadProducePhoto(
+                      file,
+                      file.name || "produce.jpg",
+                      farmerId,
+                    );
+                    setValue("photo_url", uploaded.url);
+                    setPhotoObjectKey(uploaded.object_key);
+                    setPhotoPreviewUrl(URL.createObjectURL(file));
+                  } catch (err) {
+                    setApiError(err instanceof ApiError ? err.message : "Photo upload failed");
+                  } finally {
+                    setPhotoUploading(false);
+                  }
+                }}
+              />
+            </label>
+            {photoPreviewUrl && (
+              <div className="flex items-center gap-2">
+                <img
+                  src={photoPreviewUrl}
+                  alt="Produce preview"
+                  className="h-14 w-14 rounded-md border border-brand-border object-cover"
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={async () => {
+                    if (photoObjectKey) {
+                      try {
+                        await apiClient.deleteProducePhoto(photoObjectKey);
+                      } catch {
+                        // Ignore cleanup error if already removed
+                      }
+                    }
+                    setPhotoObjectKey(null);
+                    setPhotoPreviewUrl(null);
+                    setValue("photo_url", "");
+                  }}
+                >
+                  Remove
+                </Button>
+              </div>
+            )}
+          </div>
+          <Input id="listing-photo" type="hidden" {...register("photo_url")} />
+        </div>
 
         <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-brand-border bg-brand-bg px-3 py-2 text-sm font-medium text-brand-ink">
           <input

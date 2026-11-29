@@ -34,14 +34,16 @@ describe("PolamRaksha PWA & Offline Acceptance Tests", () => {
       </QueryClientProvider>,
     );
 
-    expect(screen.getByText(/Offline Mode/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Retry Sync/i })).toBeInTheDocument();
+    expect(screen.getByText(/Offline Mode|ఆఫ్‌లైన్ మోడ్/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Retry Sync|మళ్లీ సమకాలీకరించండి/i }),
+    ).toBeInTheDocument();
 
     online = true;
     fireEvent(window, new Event("online"));
 
     await waitFor(() => {
-      expect(screen.getByText(/Online · Last synced:/i)).toBeInTheDocument();
+      expect(screen.getByText(/Online · Last synced:|ఆన్‌లైన్ · చివరి సమకాలీకరణ:/i)).toBeInTheDocument();
       expect(invalidateSpy).toHaveBeenCalled();
     });
   });

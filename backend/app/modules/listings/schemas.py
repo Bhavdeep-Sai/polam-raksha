@@ -10,7 +10,7 @@ from app.modules.listings.models import ListingStatus
 
 QuantityUnit = Literal["GRAM", "KG", "QUINTAL"]
 QualityGrade = Literal["GRADE_A", "GRADE_B", "STANDARD"]
-TransportResponsibility = Literal["BUYER_PICKUP", "FARMER_DELIVERY", "SHARED"]
+TransportResponsibility = Literal["BUYER_PICKUP"]
 
 
 class CropCatalogItem(BaseModel):
@@ -18,6 +18,8 @@ class CropCatalogItem(BaseModel):
     code: str
     name_en: str
     name_te: str
+    name_hi: str | None = None
+    name_ta: str | None = None
     unit_label_en: str
     unit_label_te: str
     default_shelf_life_hours: int
@@ -28,6 +30,11 @@ class PublicListingResponse(BaseModel):
 
     id: uuid.UUID
     crop_id: uuid.UUID
+    crop_code: str | None = None
+    crop_name_en: str | None = None
+    crop_name_te: str | None = None
+    crop_name_hi: str | None = None
+    crop_name_ta: str | None = None
     status: ListingStatus
     available_quantity_grams: int
     floor_price_paise_per_kg: int

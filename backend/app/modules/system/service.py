@@ -1,12 +1,13 @@
 import logging
+from typing import Any
 
 from fastapi import status
-from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import Session
+from pymongo.asynchronous.database import AsyncDatabase
+from pymongo.errors import PyMongoError
 
 from app.core.config import Settings
 from app.core.errors import AppError
-from app.db.session import check_db_connection
+from app.db.mongo import check_db_connection
 from app.modules.system.schemas import HealthResponse, ReadinessResponse
 from app.shared.time import utc_now
 
@@ -23,11 +24,11 @@ def get_health_status(settings: Settings) -> HealthResponse:
     )
 
 
-def get_readiness_status(db: Session) -> ReadinessResponse:
-    """Verify database readiness or raise a 503 AppError."""
+async def get_readiness_status(db: AsyncDatabase[dict[str, Any]]) -> ReadinessResponse:
+    """Verify MongoDB replica-set readiness or raise a 503 AppError."""
     try:
-        check_db_connection(db)
-    except SQLAlchemyError as exc:
+        await check_db_connection(db)
+    except PyMongoError as exc:
         logger.warning("Database readiness check failed: %s", exc)
         raise AppError(
             code="database_unavailable",
@@ -40,4 +41,3 @@ def get_readiness_status(db: Session) -> ReadinessResponse:
         database="connected",
         timestamp_utc=utc_now(),
     )
-

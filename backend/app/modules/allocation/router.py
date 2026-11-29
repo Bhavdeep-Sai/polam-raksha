@@ -1,10 +1,10 @@
 import uuid
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request, status
-from sqlalchemy.orm import Session
+from pymongo.asynchronous.database import AsyncDatabase
 
-from app.db.session import get_db
+from app.db.mongo import get_db
 from app.modules.allocation.schemas import AllocationRunResponse, RunAllocationRequest
 from app.modules.allocation.service import (
     approve_allocation_run,
@@ -24,15 +24,15 @@ router = APIRouter(prefix="/allocations", tags=["allocations"])
     status_code=status.HTTP_201_CREATED,
     summary="Run OR-Tools CP-SAT allocation for an auction",
 )
-def trigger_allocation_run(
+async def trigger_allocation_run(
     auction_id: uuid.UUID,
     payload: RunAllocationRequest,
     request: Request,
     current_user: Annotated[User, Depends(get_current_user)],
-    db: Annotated[Session, Depends(get_db)],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
 ) -> AllocationRunResponse:
     ip = request.client.host if request.client else None
-    return run_allocation_for_auction(
+    return await run_allocation_for_auction(
         db,
         auction_id=auction_id,
         payload=payload,
@@ -46,14 +46,14 @@ def trigger_allocation_run(
     response_model=AllocationRunResponse,
     summary="Farmer or assigned operator approves and commits an allocation run",
 )
-def approve_allocation(
+async def approve_allocation(
     run_id: uuid.UUID,
     request: Request,
     current_user: Annotated[User, Depends(get_current_user)],
-    db: Annotated[Session, Depends(get_db)],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
 ) -> AllocationRunResponse:
     ip = request.client.host if request.client else None
-    return approve_allocation_run(
+    return await approve_allocation_run(
         db,
         run_id=run_id,
         current_user=current_user,
@@ -66,12 +66,12 @@ def approve_allocation(
     response_model=list[AllocationRunResponse],
     summary="List allocation runs and solver explanations for an auction",
 )
-def get_auction_allocations(
+async def get_auction_allocations(
     auction_id: uuid.UUID,
     _current_user: Annotated[User, Depends(get_current_user)],
-    db: Annotated[Session, Depends(get_db)],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
 ) -> list[AllocationRunResponse]:
-    return list_runs_for_auction(db, auction_id=auction_id)
+    return await list_runs_for_auction(db, auction_id=auction_id)
 
 
 @router.get(
@@ -79,9 +79,8 @@ def get_auction_allocations(
     response_model=list[AllocationRunResponse],
     summary="List recent allocation runs across the platform (admin only)",
 )
-def get_admin_allocation_runs(
+async def get_admin_allocation_runs(
     _admin: Annotated[User, Depends(require_roles(UserRole.ADMIN))],
-    db: Annotated[Session, Depends(get_db)],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
 ) -> list[AllocationRunResponse]:
-    return list_all_allocation_runs(db)
-
+    return await list_all_allocation_runs(db)

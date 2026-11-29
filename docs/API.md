@@ -42,6 +42,16 @@
 - `GET /api/v1/farmers/assisted` — List assigned farmers and assisted action audit history for the authenticated `OPERATOR`.
 - `GET /api/v1/farmers/{farmer_id}/profile` — Returns farmer PII (`exact_pickup_address`, `phone_number`) only to the farmer themselves or an explicitly assigned active `OPERATOR` (audited).
 
+### Orders & Buyer Reliability (`/api/v1/orders`)
+- `GET /api/v1/orders/mine` — List authenticated farmer/buyer/admin orders with collected quantities and payment acknowledgement metadata.
+- `GET /api/v1/orders/reliability/me` — Buyer reliability summary (`reliability_score`, `completed_orders`, `cancelled_orders`, `has_sufficient_history`, and recent events).
+- `GET /api/v1/orders/{order_id}` — Order details with strict ownership/operator authorization.
+- `POST /api/v1/orders/{order_id}/confirm` — Buyer pickup confirmation (`PENDING_CONFIRMATION` → `CONFIRMED`).
+- `POST /api/v1/orders/{order_id}/cancel` — Buyer/admin order cancellation with transactional inventory release, reliability update, and automatic standby recovery (`orders/recovery.py`).
+- `POST /api/v1/orders/{order_id}/collect` — Farmer/operator/admin collection recording (supports full and partial collection; returns uncollected grams to available inventory).
+- `POST /api/v1/orders/{order_id}/payment-ack` — Self-reported cash/UPI payment acknowledgement (does not claim independent bank verification).
+- `POST /api/v1/orders/{order_id}/dispute` — Raise a dispute case for administrative review.
+
 ### Logistics & Market Reference Prices (`/api/v1/logistics`, `/api/v1/market-prices`)
 - `POST /api/v1/logistics/quote` — Compute road/cached/approximate distance, travel estimate, and integer-paise transport economics (`BUYER_PICKUP` leaves farmer-paid cost at `0`).
 - `GET /api/v1/logistics/map-points` — Approximate produce coordinates publicly; exact pickup coordinates/address only for owner farmer, assigned operator, or buyer with an order.

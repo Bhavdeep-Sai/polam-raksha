@@ -34,20 +34,35 @@ describe("PolamRaksha Frontend", () => {
     ]);
   });
 
-  it("renders landing page and switches between Telugu and English", async () => {
+  it("renders landing page and switches between Telugu, English, Hindi, and Tamil", async () => {
     render(<App />);
 
     await waitFor(() => {
       expect(screen.getByText("Tadikonda Mandal, Guntur")).toBeInTheDocument();
     });
 
-    const toggleButton = screen.getByRole("button", { name: /భాష|Language/i });
-    fireEvent.click(toggleButton);
+    const langSelect = screen.getByRole("combobox", { name: /భాష|Language|भाषा|மொழி/i });
+    fireEvent.change(langSelect, { target: { value: "en" } });
 
     await waitFor(() => {
       expect(
         screen.getByText("Rescue Unsold Perishable Harvests Before Spoilage"),
       ).toBeInTheDocument();
+    });
+
+    fireEvent.change(langSelect, { target: { value: "hi" } });
+    await waitFor(() => {
+      expect(screen.getByText("पोलमरक्षा")).toBeInTheDocument();
+    });
+
+    fireEvent.change(langSelect, { target: { value: "ta" } });
+    await waitFor(() => {
+      expect(screen.getByText("பொலம்ரக்ஷா")).toBeInTheDocument();
+    });
+
+    fireEvent.change(langSelect, { target: { value: "te" } });
+    await waitFor(() => {
+      expect(screen.getByText("పొలంరక్ష")).toBeInTheDocument();
     });
   });
 

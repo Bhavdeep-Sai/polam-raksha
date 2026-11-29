@@ -1,14 +1,16 @@
 import uuid
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile, status
 from pydantic import BaseModel
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from pymongo import ASCENDING, DESCENDING
+from pymongo.asynchronous.database import AsyncDatabase
 
+from app.core.config import Settings, get_settings
 from app.core.errors import AppError
-from app.db.session import get_db
+from app.db import collections
+from app.db.mongo import get_db
 from app.modules.auctions.models import Auction
 from app.modules.auth.dependencies import authorize_farmer_access, get_current_user
 from app.modules.listings.deadline_policy import compute_deadline_schedule
@@ -26,10 +28,12 @@ from app.modules.listings.service import (
     cancel_uncommitted_inventory,
     create_produce_listing,
     list_active_crops,
+    load_crops_by_ids,
     to_farmer_listing_detail,
     to_public_listing,
     update_produce_listing,
 )
+from app.modules.listings.storage import get_photo_storage
 from app.modules.users.models import User
 from app.shared.time import utc_now
 
@@ -42,10 +46,10 @@ router = APIRouter(prefix="/listings", tags=["listings"])
     response_model=list[CropCatalogItem],
     summary="List bilingual crop catalog",
 )
-def get_crop_catalog(
-    db: Annotated[Session, Depends(get_db)],
+async def get_crop_catalog(
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
 ) -> list[CropCatalogItem]:
-    return list_active_crops(db)
+    return await list_active_crops(db)
 
 
 @router.get(
@@ -53,19 +57,29 @@ def get_crop_catalog(
     response_model=list[PublicListingResponse],
     summary="List active produce listings with approximate locations only",
 )
-def list_public_listings(
-    db: Annotated[Session, Depends(get_db)],
+async def list_public_listings(
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
 ) -> list[PublicListingResponse]:
-    rows = db.scalars(
-        select(ProduceListing)
-        .where(
-            ProduceListing.status.in_(
-                [ListingStatus.ACTIVE, ListingStatus.PARTIALLY_ALLOCATED]
-            )
+    docs = await (
+        db[collections.PRODUCE_LISTINGS]
+        .find(
+            {
+                "status": {
+                    "$in": [ListingStatus.ACTIVE.value, ListingStatus.PARTIALLY_ALLOCATED.value]
+                }
+            }
         )
-        .order_by(ProduceListing.spoilage_deadline_at.asc())
-    ).all()
-    return [to_public_listing(row) for row in rows]
+        .sort("spoilage_deadline_at", ASCENDING)
+        .to_list(length=200)
+    )
+    listings = [
+        item for doc in docs if (item := ProduceListing.from_mongo(doc)) is not None
+    ]
+    crops_by_id = await load_crops_by_ids(db, [item.crop_id for item in listings])
+    return [
+        to_public_listing(item, crops_by_id.get(str(item.crop_id)))
+        for item in listings
+    ]
 
 
 @router.get(
@@ -73,31 +87,44 @@ def list_public_listings(
     response_model=list[FarmerListingDetailResponse],
     summary="List listings for the authenticated farmer or assigned farmer",
 )
-def list_my_listings(
+async def list_my_listings(
     current_user: Annotated[User, Depends(get_current_user)],
-    db: Annotated[Session, Depends(get_db)],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
     farmer_id: Annotated[uuid.UUID | None, Query()] = None,
 ) -> list[FarmerListingDetailResponse]:
     target_farmer_id = farmer_id or current_user.id
-    farmer = authorize_farmer_access(
+    farmer = await authorize_farmer_access(
         farmer_id=target_farmer_id,
         current_user=current_user,
         db=db,
     )
-    listings = db.scalars(
-        select(ProduceListing)
-        .where(ProduceListing.farmer_id == farmer.id)
-        .order_by(ProduceListing.created_at.desc())
-    ).all()
+    docs = await (
+        db[collections.PRODUCE_LISTINGS]
+        .find({"farmer_id": str(farmer.id)})
+        .sort("created_at", DESCENDING)
+        .to_list(length=200)
+    )
+    listings = [
+        item for doc in docs if (item := ProduceListing.from_mongo(doc)) is not None
+    ]
     if not listings:
         return []
-    listing_ids = [item.id for item in listings]
+    listing_ids = [str(item.id) for item in listings]
+    auction_docs = await db[collections.AUCTIONS].find(
+        {"listing_id": {"$in": listing_ids}}
+    ).to_list(length=len(listing_ids))
     auctions_by_listing = {
         a.listing_id: a
-        for a in db.scalars(select(Auction).where(Auction.listing_id.in_(listing_ids))).all()
+        for doc in auction_docs
+        if (a := Auction.from_mongo(doc)) is not None
     }
+    crops_by_id = await load_crops_by_ids(db, [item.crop_id for item in listings])
     return [
-        to_farmer_listing_detail(item, auctions_by_listing.get(item.id))
+        to_farmer_listing_detail(
+            item,
+            auctions_by_listing.get(item.id),
+            crops_by_id.get(str(item.crop_id)),
+        )
         for item in listings
     ]
 
@@ -107,7 +134,7 @@ def list_my_listings(
     response_model=SchedulePreviewResponse,
     summary="Preview feasible auction, approval, recovery, and collection deadlines",
 )
-def preview_schedule(
+async def preview_schedule(
     payload: SchedulePreviewRequest,
     _current_user: Annotated[User, Depends(get_current_user)],
 ) -> SchedulePreviewResponse:
@@ -135,14 +162,14 @@ def preview_schedule(
     status_code=status.HTTP_201_CREATED,
     summary="Create a produce listing and linked auction (farmer or assigned operator only)",
 )
-def create_listing(
+async def create_listing(
     payload: CreateListingRequest,
     request: Request,
     current_user: Annotated[User, Depends(get_current_user)],
-    db: Annotated[Session, Depends(get_db)],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
 ) -> FarmerListingDetailResponse:
     ip = request.client.host if request.client else None
-    return create_produce_listing(
+    return await create_produce_listing(
         db,
         payload=payload,
         current_user=current_user,
@@ -155,15 +182,15 @@ def create_listing(
     response_model=FarmerListingDetailResponse,
     summary="Update a produce listing (owner farmer or assigned operator only)",
 )
-def update_listing(
+async def update_listing(
     listing_id: uuid.UUID,
     payload: UpdateListingRequest,
     request: Request,
     current_user: Annotated[User, Depends(get_current_user)],
-    db: Annotated[Session, Depends(get_db)],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
 ) -> FarmerListingDetailResponse:
     ip = request.client.host if request.client else None
-    return update_produce_listing(
+    return await update_produce_listing(
         db,
         listing_id=listing_id,
         payload=payload,
@@ -177,14 +204,14 @@ def update_listing(
     response_model=FarmerListingDetailResponse,
     summary="Cancel uncommitted available quantity while preserving committed orders",
 )
-def cancel_uncommitted(
+async def cancel_uncommitted(
     listing_id: uuid.UUID,
     request: Request,
     current_user: Annotated[User, Depends(get_current_user)],
-    db: Annotated[Session, Depends(get_db)],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
 ) -> FarmerListingDetailResponse:
     ip = request.client.host if request.client else None
-    return cancel_uncommitted_inventory(
+    return await cancel_uncommitted_inventory(
         db,
         listing_id=listing_id,
         current_user=current_user,
@@ -209,23 +236,26 @@ class ListingReceiptResponse(BaseModel):
     response_model=ListingReceiptResponse,
     summary="Printable listing receipt for farmers and assisted operators",
 )
-def get_listing_receipt(
+async def get_listing_receipt(
     listing_id: uuid.UUID,
     current_user: Annotated[User, Depends(get_current_user)],
-    db: Annotated[Session, Depends(get_db)],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
 ) -> ListingReceiptResponse:
-    listing = db.scalar(select(ProduceListing).where(ProduceListing.id == listing_id))
+    listing_doc = await db[collections.PRODUCE_LISTINGS].find_one({"_id": str(listing_id)})
+    listing = ProduceListing.from_mongo(listing_doc)
     if listing is None:
         raise AppError(
             code="listing_not_found",
             message="Produce listing not found",
             status_code=status.HTTP_404_NOT_FOUND,
         )
-    farmer = authorize_farmer_access(
+    farmer = await authorize_farmer_access(
         farmer_id=listing.farmer_id, current_user=current_user, db=db
     )
-    crop = db.scalar(select(CropCatalog).where(CropCatalog.id == listing.crop_id))
-    creator = db.scalar(select(User).where(User.id == listing.created_by_user_id))
+    crop_doc = await db[collections.CROP_CATALOG].find_one({"_id": str(listing.crop_id)})
+    crop = CropCatalog.from_mongo(crop_doc)
+    creator_doc = await db[collections.USERS].find_one({"_id": str(listing.created_by_user_id)})
+    creator = User.from_mongo(creator_doc)
     centre_info = (
         f"Assisted by {creator.full_name} ({creator.phone_number or 'Operator Centre'})"
         if creator and creator.id != farmer.id
@@ -242,3 +272,62 @@ def get_listing_receipt(
         collection_deadline_at=listing.spoilage_deadline_at,
         operator_or_centre_info=centre_info,
     )
+
+
+@router.post("/photos", status_code=status.HTTP_201_CREATED, summary="Upload a produce photo")
+async def upload_produce_photo(
+    file: Annotated[UploadFile, File(...)],
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    farmer_id: Annotated[uuid.UUID | None, Query()] = None,
+) -> dict[str, Any]:
+    target_farmer_id = farmer_id or current_user.id
+    await authorize_farmer_access(farmer_id=target_farmer_id, current_user=current_user, db=db)
+    raw = await file.read()
+    storage = get_photo_storage(settings)
+    stored = await storage.save_photo(
+        farmer_id=target_farmer_id, data=raw, api_v1_prefix=settings.api_v1_prefix
+    )
+    return {
+        "object_key": stored.object_key,
+        "url": stored.url,
+        "content_type": stored.content_type,
+        "size_bytes": stored.size_bytes,
+    }
+
+
+@router.get("/photos/{farmer_id}/{filename}", summary="Fetch a stored produce photo")
+async def get_produce_photo(
+    farmer_id: uuid.UUID,
+    filename: str,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> Response:
+    storage = get_photo_storage(settings)
+    res = await storage.read_photo(object_key=f"{farmer_id}/{filename}")
+    if res is None:
+        raise AppError(
+            code="photo_not_found",
+            message="Produce photo not found",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+    content, mime = res
+    return Response(
+        content=content,
+        media_type=mime,
+        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "public, max-age=86400"},
+    )
+
+
+@router.delete("/photos/{farmer_id}/{filename}", summary="Delete a stored produce photo")
+async def delete_produce_photo(
+    farmer_id: uuid.UUID,
+    filename: str,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, bool]:
+    await authorize_farmer_access(farmer_id=farmer_id, current_user=current_user, db=db)
+    storage = get_photo_storage(settings)
+    deleted = await storage.delete_photo(object_key=f"{farmer_id}/{filename}")
+    return {"deleted": deleted}

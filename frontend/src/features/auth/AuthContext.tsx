@@ -3,7 +3,6 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import {
   apiClient,
   setAccessToken,
-  type LoginRequest,
   type PinLoginRequest,
   type UserRole,
   type UserSummary,
@@ -13,7 +12,6 @@ interface AuthContextValue {
   user: UserSummary | null;
   isAuthenticated: boolean;
   isBootstrapping: boolean;
-  loginWithPassword: (payload: LoginRequest) => Promise<UserSummary>;
   loginWithPin: (payload: PinLoginRequest) => Promise<UserSummary>;
   logout: () => Promise<void>;
 }
@@ -62,12 +60,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const loginWithPassword = async (payload: LoginRequest): Promise<UserSummary> => {
-    const res = await apiClient.login(payload);
-    setUser(res.user);
-    return res.user;
-  };
-
   const loginWithPin = async (payload: PinLoginRequest): Promise<UserSummary> => {
     const res = await apiClient.pinLogin(payload);
     setUser(res.user);
@@ -85,7 +77,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user,
         isAuthenticated: user !== null,
         isBootstrapping,
-        loginWithPassword,
         loginWithPin,
         logout,
       }}
@@ -102,4 +93,3 @@ export function useAuth(): AuthContextValue {
   }
   return ctx;
 }
-

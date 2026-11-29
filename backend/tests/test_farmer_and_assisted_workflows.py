@@ -1,75 +1,36 @@
+import asyncio
 import uuid
-from collections.abc import Generator
 from datetime import timedelta
-from pathlib import Path
 
-import pytest
-from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select
-from sqlalchemy.orm import Session, sessionmaker
 
-from alembic import command
 from app.core.security import hash_secret
-from app.db import models as _models  # noqa: F401
-from app.db.session import get_db
-from app.main import app
-from app.modules.auctions.models import Auction, AuctionStatus
-from app.modules.listings.models import CropCatalog, ListingStatus, ProduceListing
-from app.modules.system.models import AuditEvent
+from app.db import collections
+from app.db.mongo import get_database, reset_mongo_clients
+from app.modules.auctions.models import AuctionStatus
+from app.modules.listings.models import CropCatalog, ListingStatus
 from app.modules.users.models import User, UserRole
 from app.shared.time import utc_now
 
 
-@pytest.fixture
-def db_session(tmp_path: Path) -> Generator[Session, None, None]:
-    db_file = tmp_path / "test_phase4.db"
-    db_url = f"sqlite:///{db_file}"
+def _seed_crop() -> CropCatalog:
+    async def _run() -> CropCatalog:
+        db = get_database()
+        crop = CropCatalog(
+            code="TOMATO",
+            name_en="Tomato",
+            name_te="టమాటా",
+            default_shelf_life_hours=48,
+        )
+        await db[collections.CROP_CATALOG].insert_one(crop.to_mongo())
+        await reset_mongo_clients()
+        return crop
 
-    alembic_cfg = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
-    alembic_cfg.set_main_option("sqlalchemy.url", db_url)
-    command.upgrade(alembic_cfg, "head")
-
-    engine = create_engine(db_url, connect_args={"check_same_thread": False})
-    testing_session_local = sessionmaker(
-        bind=engine, autoflush=False, autocommit=False, expire_on_commit=False
-    )
-
-    session = testing_session_local()
-    try:
-        yield session
-    finally:
-        session.close()
-        engine.dispose()
-
-
-@pytest.fixture
-def api_client(db_session: Session) -> Generator[TestClient, None, None]:
-    def _override_get_db() -> Generator[Session, None, None]:
-        yield db_session
-
-    app.dependency_overrides[get_db] = _override_get_db
-    with TestClient(app) as client:
-        yield client
-    app.dependency_overrides.clear()
-
-
-def _seed_crop(db: Session) -> CropCatalog:
-    crop = CropCatalog(
-        code="TOMATO",
-        name_en="Tomato",
-        name_te="టమాటా",
-        default_shelf_life_hours=48,
-    )
-    db.add(crop)
-    db.commit()
-    db.refresh(crop)
-    return crop
+    return asyncio.run(_run())
 
 
 def _login_user(
     client: TestClient,
-    db: Session,
     *,
     email: str,
     phone: str,
@@ -82,14 +43,19 @@ def _login_user(
         preferred_language="te",
         role=role,
         password_hash=hash_secret("Password!123"),
+        pin_hash=hash_secret("1234"),
     )
-    db.add(user)
-    db.commit()
-    db.refresh(user)
+
+    async def _insert() -> None:
+        db = get_database()
+        await db[collections.USERS].insert_one(user.to_mongo())
+        await reset_mongo_clients()
+
+    asyncio.run(_insert())
 
     res = client.post(
-        "/api/v1/auth/login",
-        json={"identifier": email, "password": "Password!123"},
+        "/api/v1/auth/pin-login",
+        json={"phone_number": phone, "pin": "1234"},
     )
     assert res.status_code == 200
     token = res.json()["access_token"]
@@ -97,19 +63,17 @@ def _login_user(
 
 
 def test_valid_listings_create_auctions_with_feasible_deadlines(
-    api_client: TestClient, db_session: Session
+    client: TestClient,
 ) -> None:
-    crop = _seed_crop(db_session)
+    crop = _seed_crop()
     _, farmer_hdr = _login_user(
-        api_client,
-        db_session,
+        client,
         email="f_sched@example.com",
         phone="+919700000001",
         role=UserRole.FARMER,
     )
 
-    # Normal 12h urgency -> auction mode
-    res_12h = api_client.post(
+    res_12h = client.post(
         "/api/v1/listings",
         json={
             "crop_id": str(crop.id),
@@ -132,13 +96,15 @@ def test_valid_listings_create_auctions_with_feasible_deadlines(
     assert data["auction_status"] == AuctionStatus.OPEN.value
     assert data["bidding_hard_close_at"] < data["spoilage_deadline_at"]
 
-    auction = db_session.scalar(
-        select(Auction).where(Auction.listing_id == uuid.UUID(data["id"]))
-    )
-    assert auction is not None
+    async def _check_auction() -> dict[str, object] | None:
+        db = get_database()
+        doc = await db[collections.AUCTIONS].find_one({"listing_id": data["id"]})
+        await reset_mongo_clients()
+        return doc
 
-    # Urgent 2h -> direct-offer mode enabled
-    res_2h = api_client.post(
+    assert asyncio.run(_check_auction()) is not None
+
+    res_2h = client.post(
         "/api/v1/listings",
         json={
             "crop_id": str(crop.id),
@@ -157,12 +123,11 @@ def test_valid_listings_create_auctions_with_feasible_deadlines(
 
 
 def test_invalid_quantities_prices_and_expired_deadlines_rejected(
-    api_client: TestClient, db_session: Session
+    client: TestClient,
 ) -> None:
-    crop = _seed_crop(db_session)
+    crop = _seed_crop()
     _, farmer_hdr = _login_user(
-        api_client,
-        db_session,
+        client,
         email="f_invalid@example.com",
         phone="+919700000002",
         role=UserRole.FARMER,
@@ -170,7 +135,7 @@ def test_invalid_quantities_prices_and_expired_deadlines_rejected(
 
     now = utc_now()
 
-    bad_qty = api_client.post(
+    bad_qty = client.post(
         "/api/v1/listings",
         json={
             "crop_id": str(crop.id),
@@ -186,7 +151,7 @@ def test_invalid_quantities_prices_and_expired_deadlines_rejected(
     )
     assert bad_qty.status_code == 422
 
-    bad_price = api_client.post(
+    bad_price = client.post(
         "/api/v1/listings",
         json={
             "crop_id": str(crop.id),
@@ -202,7 +167,7 @@ def test_invalid_quantities_prices_and_expired_deadlines_rejected(
     )
     assert bad_price.status_code == 422
 
-    expired_deadline = api_client.post(
+    expired_deadline = client.post(
         "/api/v1/listings",
         json={
             "crop_id": str(crop.id),
@@ -220,7 +185,7 @@ def test_invalid_quantities_prices_and_expired_deadlines_rejected(
     assert expired_deadline.status_code == 422
     assert expired_deadline.json()["error"]["code"] == "expired_collection_deadline"
 
-    infeasible = api_client.post(
+    infeasible = client.post(
         "/api/v1/listings",
         json={
             "crop_id": str(crop.id),
@@ -240,26 +205,23 @@ def test_invalid_quantities_prices_and_expired_deadlines_rejected(
 
 
 def test_assisted_registration_records_consent_and_rejects_unauthorized_operator(
-    api_client: TestClient, db_session: Session
+    client: TestClient,
 ) -> None:
-    crop = _seed_crop(db_session)
+    crop = _seed_crop()
     operator_1, op1_hdr = _login_user(
-        api_client,
-        db_session,
+        client,
         email="op_a@example.com",
         phone="+919700000003",
         role=UserRole.OPERATOR,
     )
     _, op2_hdr = _login_user(
-        api_client,
-        db_session,
+        client,
         email="op_b@example.com",
         phone="+919700000004",
         role=UserRole.OPERATOR,
     )
 
-    # Missing consent must be rejected
-    no_consent = api_client.post(
+    no_consent = client.post(
         "/api/v1/farmers/assisted",
         json={
             "full_name": "సుబ్బారావు",
@@ -274,8 +236,7 @@ def test_assisted_registration_records_consent_and_rejects_unauthorized_operator
     assert no_consent.status_code == 422
     assert no_consent.json()["error"]["code"] == "farmer_consent_required"
 
-    # Valid assisted onboarding without phone/Aadhaar/bank
-    onboard_res = api_client.post(
+    onboard_res = client.post(
         "/api/v1/farmers/assisted",
         json={
             "full_name": "సుబ్బారావు",
@@ -290,8 +251,7 @@ def test_assisted_registration_records_consent_and_rejects_unauthorized_operator
     assert onboard_res.status_code == 201, onboard_res.text
     farmer_id = onboard_res.json()["farmer_id"]
 
-    # Operator 2 (unassigned) cannot create a listing for this farmer
-    unauth_list = api_client.post(
+    unauth_list = client.post(
         "/api/v1/listings",
         json={
             "farmer_id": farmer_id,
@@ -310,8 +270,7 @@ def test_assisted_registration_records_consent_and_rejects_unauthorized_operator
     assert unauth_list.status_code == 403
     assert unauth_list.json()["error"]["code"] == "operator_not_assigned"
 
-    # Assigned Operator 1 creates listing via the same service and records audit
-    auth_list = api_client.post(
+    auth_list = client.post(
         "/api/v1/listings",
         json={
             "farmer_id": farmer_id,
@@ -328,29 +287,32 @@ def test_assisted_registration_records_consent_and_rejects_unauthorized_operator
         headers=op1_hdr,
     )
     assert auth_list.status_code == 201
-    audit = db_session.scalar(
-        select(AuditEvent).where(
-            AuditEvent.actor_user_id == operator_1.id,
-            AuditEvent.action == "LISTING_CREATED",
+
+    async def _check_audit() -> dict[str, object] | None:
+        db = get_database()
+        doc = await db[collections.AUDIT_EVENTS].find_one(
+            {"actor_user_id": str(operator_1.id), "action": "LISTING_CREATED"}
         )
-    )
+        await reset_mongo_clients()
+        return doc
+
+    audit = asyncio.run(_check_audit())
     assert audit is not None
-    assert str(audit.acting_as_farmer_id) == farmer_id
+    assert str(audit["acting_as_farmer_id"]) == farmer_id
 
 
 def test_committed_inventory_cannot_be_silently_changed(
-    api_client: TestClient, db_session: Session
+    client: TestClient,
 ) -> None:
-    crop = _seed_crop(db_session)
+    crop = _seed_crop()
     _, farmer_hdr = _login_user(
-        api_client,
-        db_session,
+        client,
         email="f_commit@example.com",
         phone="+919700000005",
         role=UserRole.FARMER,
     )
 
-    create_res = api_client.post(
+    create_res = client.post(
         "/api/v1/listings",
         json={
             "crop_id": str(crop.id),
@@ -367,18 +329,23 @@ def test_committed_inventory_cannot_be_silently_changed(
     assert create_res.status_code == 201
     listing_id = create_res.json()["id"]
 
-    # Simulate 40 kg committed/reserved
-    listing = db_session.scalar(
-        select(ProduceListing).where(ProduceListing.id == uuid.UUID(listing_id))
-    )
-    assert listing is not None
-    listing.available_quantity_grams = 60_000
-    listing.reserved_quantity_grams = 40_000
-    listing.status = ListingStatus.PARTIALLY_ALLOCATED
-    db_session.commit()
+    async def _simulate_committed() -> None:
+        db = get_database()
+        await db[collections.PRODUCE_LISTINGS].update_one(
+            {"_id": str(uuid.UUID(listing_id))},
+            {
+                "$set": {
+                    "available_quantity_grams": 60_000,
+                    "reserved_quantity_grams": 40_000,
+                    "status": ListingStatus.PARTIALLY_ALLOCATED.value,
+                }
+            },
+        )
+        await reset_mongo_clients()
 
-    # Farmer cannot silently change agreed floor price or cancel entire listing
-    price_change = api_client.patch(
+    asyncio.run(_simulate_committed())
+
+    price_change = client.patch(
         f"/api/v1/listings/{listing_id}",
         json={"floor_price_paise_per_kg": 2500},
         headers=farmer_hdr,
@@ -386,8 +353,7 @@ def test_committed_inventory_cannot_be_silently_changed(
     assert price_change.status_code == 409
     assert price_change.json()["error"]["code"] == "committed_inventory_locked"
 
-    # Farmer CAN cancel uncommitted 60 kg while preserving 40 kg committed
-    cancel_uncommitted = api_client.post(
+    cancel_uncommitted = client.post(
         f"/api/v1/listings/{listing_id}/cancel-uncommitted",
         headers=farmer_hdr,
     )

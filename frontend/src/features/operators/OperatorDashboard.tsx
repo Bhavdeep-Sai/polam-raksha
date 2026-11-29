@@ -24,7 +24,7 @@ import { ApiError } from "@/services/api";
 
 const onboardSchema = z.object({
   full_name: z.string().min(2),
-  preferred_language: z.enum(["te", "en"]),
+  preferred_language: z.enum(["te", "en", "hi", "ta"]),
   phone_number: z.string().optional(),
   village: z.string().min(2),
   mandal: z.string().min(2),
@@ -116,8 +116,10 @@ function OperatorRegisterHome() {
                 className="min-h-11 w-full rounded-lg border-2 border-brand-border bg-white px-3 py-2 text-base text-brand-ink"
                 {...register("preferred_language")}
               >
-                <option value="te">తెలుగు (Telugu)</option>
+                <option value="te">తెలుగు</option>
                 <option value="en">English</option>
+                <option value="hi">हिन्दी</option>
+                <option value="ta">தமிழ்</option>
               </select>
             </AccessibleFormField>
           </div>

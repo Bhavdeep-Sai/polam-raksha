@@ -1,29 +1,38 @@
 import hmac
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Cookie, Depends, Header, Request, Response, status
-from sqlalchemy.orm import Session
+from pymongo.asynchronous.database import AsyncDatabase
 
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
+from app.core.rate_limit import enforce_mongo_rate_limit
 from app.core.security import generate_opaque_token
-from app.db.session import get_db
+from app.db.mongo import get_db
 from app.modules.auth.dependencies import get_current_user
 from app.modules.auth.schemas import (
-    LoginRequest,
+    DeactivateAccountRequest,
     LogoutResponse,
+    OtpRequestPayload,
+    OtpRequestResponse,
+    OtpVerifyPayload,
+    OtpVerifyResponse,
     PinLoginRequest,
+    PinResetRequest,
     RefreshRequest,
     RegisterRequest,
     TokenResponse,
     UserSummary,
 )
 from app.modules.auth.service import (
-    authenticate_password,
     authenticate_pin,
+    deactivate_account,
     register_user,
+    request_phone_otp,
+    reset_pin_with_otp,
     revoke_refresh_token,
     rotate_refresh_token,
+    verify_phone_otp,
 )
 from app.modules.users.models import User
 
@@ -76,58 +85,63 @@ def _verify_csrf_for_cookie(
 
 
 @router.post(
-    "/register",
-    response_model=UserSummary,
-    status_code=status.HTTP_201_CREATED,
-    summary="Register a new farmer or buyer account",
+    "/otp/request",
+    response_model=OtpRequestResponse,
+    summary="Request a 6-digit phone OTP for registration or verification",
 )
-def register(
-    payload: RegisterRequest,
+async def otp_request(
+    payload: OtpRequestPayload,
     request: Request,
-    db: Annotated[Session, Depends(get_db)],
-) -> UserSummary:
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> OtpRequestResponse:
     ip = request.client.host if request.client else None
-    return register_user(db, payload=payload, ip_address=ip)
+    return await request_phone_otp(db, payload=payload, settings=settings, ip_address=ip)
 
 
 @router.post(
-    "/login",
-    response_model=TokenResponse,
-    summary="Authenticate with email/phone and password",
+    "/otp/verify",
+    response_model=OtpVerifyResponse,
+    summary="Verify a 6-digit phone OTP",
 )
-def login(
-    payload: LoginRequest,
+async def otp_verify(
+    payload: OtpVerifyPayload,
     request: Request,
-    response: Response,
-    db: Annotated[Session, Depends(get_db)],
-    settings: Annotated[Settings, Depends(get_settings)],
-) -> TokenResponse:
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
+) -> OtpVerifyResponse:
     ip = request.client.host if request.client else None
-    token_response, raw_refresh = authenticate_password(
-        db,
-        identifier=payload.identifier,
-        password=payload.password,
-        settings=settings,
-        ip_address=ip,
-    )
-    _set_auth_cookies(response, raw_refresh, settings)
-    return token_response
+    return await verify_phone_otp(db, payload=payload, ip_address=ip)
+
+
+@router.post(
+    "/register",
+    response_model=UserSummary,
+    status_code=status.HTTP_201_CREATED,
+    summary="Register a new farmer or buyer account using phone number, OTP, and PIN",
+)
+async def register(
+    payload: RegisterRequest,
+    request: Request,
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
+) -> UserSummary:
+    ip = request.client.host if request.client else None
+    return await register_user(db, payload=payload, ip_address=ip)
 
 
 @router.post(
     "/pin-login",
     response_model=TokenResponse,
-    summary="Authenticate keypad phone user with phone number and PIN",
+    summary="Authenticate user with phone number and 4-6 digit PIN",
 )
-def pin_login(
+async def pin_login(
     payload: PinLoginRequest,
     request: Request,
     response: Response,
-    db: Annotated[Session, Depends(get_db)],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> TokenResponse:
     ip = request.client.host if request.client else None
-    token_response, raw_refresh = authenticate_pin(
+    token_response, raw_refresh = await authenticate_pin(
         db,
         phone_number=payload.phone_number,
         pin=payload.pin,
@@ -143,10 +157,10 @@ def pin_login(
     response_model=TokenResponse,
     summary="Rotate refresh token and issue a new access token",
 )
-def refresh(
+async def refresh(
     request: Request,
     response: Response,
-    db: Annotated[Session, Depends(get_db)],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
     payload: RefreshRequest | None = None,
     polam_refresh_token: Annotated[str | None, Cookie()] = None,
@@ -166,7 +180,7 @@ def refresh(
         )
 
     ip = request.client.host if request.client else None
-    token_response, new_raw_refresh = rotate_refresh_token(
+    token_response, new_raw_refresh = await rotate_refresh_token(
         db,
         raw_refresh_token=raw_token,
         settings=settings,
@@ -181,10 +195,10 @@ def refresh(
     response_model=LogoutResponse,
     summary="Revoke refresh token and clear auth cookies",
 )
-def logout(
+async def logout(
     request: Request,
     response: Response,
-    db: Annotated[Session, Depends(get_db)],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
     payload: RefreshRequest | None = None,
     polam_refresh_token: Annotated[str | None, Cookie()] = None,
@@ -198,7 +212,7 @@ def logout(
         raw_token = payload.refresh_token if payload else None
 
     ip = request.client.host if request.client else None
-    revoke_refresh_token(db, raw_refresh_token=raw_token, ip_address=ip)
+    await revoke_refresh_token(db, raw_refresh_token=raw_token, ip_address=ip)
     _clear_auth_cookies(response, settings)
     return LogoutResponse()
 
@@ -208,14 +222,52 @@ def logout(
     response_model=UserSummary,
     summary="Get the currently authenticated user",
 )
-def me(
+async def me(
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> UserSummary:
     return UserSummary(
         id=current_user.id,
         full_name=current_user.full_name,
+        phone_number=current_user.phone_number,
+        is_phone_verified=current_user.is_phone_verified,
         role=current_user.role,
         preferred_language=current_user.preferred_language,
         is_active=current_user.is_active,
     )
 
+
+@router.post(
+    "/pin-reset",
+    response_model=UserSummary,
+    summary="Reset login PIN using a verified RESET_PIN OTP challenge",
+)
+async def pin_reset(
+    payload: PinResetRequest,
+    request: Request,
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
+) -> UserSummary:
+    ip = request.client.host if request.client else None
+    await enforce_mongo_rate_limit(
+        db, key=f"pin_reset:phone:{payload.phone_number}", max_requests=5, window_seconds=600
+    )
+    return await reset_pin_with_otp(db, payload=payload, ip_address=ip)
+
+
+@router.post(
+    "/deactivate",
+    summary="Consent-based account deactivation and optional PII anonymization",
+)
+async def deactivate(
+    payload: DeactivateAccountRequest,
+    request: Request,
+    response: Response,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, Any]:
+    ip = request.client.host if request.client else None
+    result = await deactivate_account(
+        db, current_user=current_user, payload=payload, ip_address=ip
+    )
+    _clear_auth_cookies(response, settings)
+    return result

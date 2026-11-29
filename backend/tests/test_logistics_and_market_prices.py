@@ -1,18 +1,14 @@
-from collections.abc import Generator
+import asyncio
 from datetime import timedelta
-from pathlib import Path
+from typing import Any
 
 import pytest
-from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, sessionmaker
+from pymongo.asynchronous.database import AsyncDatabase
 
-from alembic import command
 from app.core.security import hash_secret
-from app.db import models as _models  # noqa: F401
-from app.db.session import get_db
-from app.main import app
+from app.db import collections
+from app.db.mongo import get_database, reset_mongo_clients
 from app.modules.listings.models import CropCatalog, ListingStatus, ProduceListing
 from app.modules.logistics.economics import calculate_transport_economics
 from app.modules.logistics.routing import resolve_route_with_cache
@@ -24,44 +20,11 @@ from app.modules.users.models import User, UserRole
 from app.shared.time import utc_now
 
 
-@pytest.fixture
-def db_session(tmp_path: Path) -> Generator[Session, None, None]:
-    db_file = tmp_path / "test_phase8.db"
-    db_url = f"sqlite:///{db_file}"
-
-    alembic_cfg = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
-    alembic_cfg.set_main_option("sqlalchemy.url", db_url)
-    command.upgrade(alembic_cfg, "head")
-
-    engine = create_engine(db_url, connect_args={"check_same_thread": False})
-    testing_session_local = sessionmaker(
-        bind=engine, autoflush=False, autocommit=False, expire_on_commit=False
-    )
-
-    session = testing_session_local()
-    try:
-        yield session
-    finally:
-        session.close()
-        engine.dispose()
-
-
-@pytest.fixture
-def api_client(db_session: Session) -> Generator[TestClient, None, None]:
-    def _override_get_db() -> Generator[Session, None, None]:
-        yield db_session
-
-    app.dependency_overrides[get_db] = _override_get_db
-    with TestClient(app) as client:
-        yield client
-    app.dependency_overrides.clear()
-
-
 def test_transport_economics_buyer_pickup_does_not_reduce_farmer_revenue() -> None:
     buyer_pickup = calculate_transport_economics(
-        quantity_grams=1_000_000,  # 1 metric ton
+        quantity_grams=1_000_000,
         gross_unit_price_paise_per_kg=2000,
-        distance_meters=25_000,  # 25 km
+        distance_meters=25_000,
         estimated_travel_seconds=2500,
         transport_responsibility="BUYER_PICKUP",
         fixed_pickup_cost_paise=5000,
@@ -70,26 +33,17 @@ def test_transport_economics_buyer_pickup_does_not_reduce_farmer_revenue() -> No
     assert buyer_pickup.gross_sales_revenue_paise == 2_000_000
     assert buyer_pickup.variable_cost_paise == 30_000
     assert buyer_pickup.total_transport_cost_paise == 35_000
+    assert buyer_pickup.buyer_paid_cost_paise == 35_000
     assert buyer_pickup.farmer_paid_cost_paise == 0
     assert buyer_pickup.estimated_net_sales_revenue_paise == 2_000_000
 
-    farmer_delivery = calculate_transport_economics(
-        quantity_grams=1_000_000,
-        gross_unit_price_paise_per_kg=2000,
-        distance_meters=25_000,
-        estimated_travel_seconds=2500,
-        transport_responsibility="FARMER_DELIVERY",
-        fixed_pickup_cost_paise=5000,
-        variable_rate_paise_per_km_per_ton=1200,
-    )
-    assert farmer_delivery.farmer_paid_cost_paise == 35_000
-    assert farmer_delivery.estimated_net_sales_revenue_paise == 1_965_000
 
-
-def test_routing_failure_falls_back_to_labelled_approximate_distance(db_session: Session) -> None:
-    # Unreachable OSRM URL should fail gracefully and fall back to Haversine
-    route = resolve_route_with_cache(
-        db_session,
+@pytest.mark.asyncio
+async def test_routing_failure_falls_back_to_labelled_approximate_distance(
+    mongo_db: AsyncDatabase[dict[str, Any]],
+) -> None:
+    route = await resolve_route_with_cache(
+        mongo_db,
         origin_lat=16.4167,
         origin_lon=80.4500,
         dest_lat=16.5062,
@@ -104,7 +58,7 @@ def test_routing_failure_falls_back_to_labelled_approximate_distance(db_session:
 
 
 def test_market_price_unit_conversion_and_stale_detection(
-    api_client: TestClient, db_session: Session
+    client: TestClient,
 ) -> None:
     assert normalize_price_to_paise_per_kg(240_000, "QUINTAL") == 2400
     assert normalize_price_to_paise_per_kg(2500, "KG") == 2500
@@ -116,13 +70,19 @@ def test_market_price_unit_conversion_and_stale_detection(
         full_name="Market Admin",
         role=UserRole.ADMIN,
         password_hash=hash_secret("Pass!123"),
+        pin_hash=hash_secret("1234"),
     )
-    db_session.add(admin)
-    db_session.commit()
 
-    token = api_client.post(
-        "/api/v1/auth/login",
-        json={"identifier": "mkt_admin@example.com", "password": "Pass!123"},
+    async def _seed_admin() -> None:
+        db = get_database()
+        await db[collections.USERS].insert_one(admin.to_mongo())
+        await reset_mongo_clients()
+
+    asyncio.run(_seed_admin())
+
+    token = client.post(
+        "/api/v1/auth/pin-login",
+        json={"phone_number": "+919300000001", "pin": "1234"},
     ).json()["access_token"]
     hdr = {"Authorization": f"Bearer {token}"}
 
@@ -136,14 +96,14 @@ def test_market_price_unit_conversion_and_stale_detection(
         f"TOMATO,Tomato,టమాటా,Guntur Yard,Guntur,QUINTAL,220000,{old_obs}\n"
         f"ONION,Onion,ఉల్లిపాయ,Tenali Yard,Guntur,KG,3100,{fresh_obs}\n"
     )
-    imp = api_client.post(
+    imp = client.post(
         "/api/v1/market-prices/import",
         json={"csv_text": csv_data, "is_simulated": True},
         headers=hdr,
     )
     assert imp.status_code == 201, imp.text
 
-    listed = api_client.get("/api/v1/market-prices")
+    listed = client.get("/api/v1/market-prices")
     assert listed.status_code == 200
     items = {item["commodity_code"]: item for item in listed.json()}
     assert items["TOMATO"]["normalized_price_paise_per_kg"] == 2200
@@ -154,16 +114,19 @@ def test_market_price_unit_conversion_and_stale_detection(
 
 
 def test_unauthorized_users_cannot_access_precise_pickup_locations(
-    api_client: TestClient, db_session: Session
+    client: TestClient,
 ) -> None:
     now = utc_now()
-    crop = CropCatalog(code="TOMATO", name_en="Tomato", name_te="టమాటా", default_shelf_life_hours=48)
+    crop = CropCatalog(
+        code="TOMATO", name_en="Tomato", name_te="టమాటా", default_shelf_life_hours=48
+    )
     farmer = User(
         email="loc_f@example.com",
         phone_number="+919300000002",
         full_name="Loc Farmer",
         role=UserRole.FARMER,
         password_hash=hash_secret("Pass!123"),
+        pin_hash=hash_secret("1234"),
     )
     buyer = User(
         email="loc_b@example.com",
@@ -171,10 +134,8 @@ def test_unauthorized_users_cannot_access_precise_pickup_locations(
         full_name="Loc Buyer",
         role=UserRole.BUYER,
         password_hash=hash_secret("Pass!123"),
+        pin_hash=hash_secret("1234"),
     )
-    db_session.add_all([crop, farmer, buyer])
-    db_session.flush()
-
     listing = ProduceListing(
         farmer_id=farmer.id,
         created_by_user_id=farmer.id,
@@ -194,35 +155,39 @@ def test_unauthorized_users_cannot_access_precise_pickup_locations(
         exact_latitude=16.4167,
         exact_longitude=80.4512,
     )
-    db_session.add(listing)
-    db_session.commit()
 
-    # Unauthenticated -> approximate only
-    anon_pts = api_client.get("/api/v1/logistics/map-points")
+    async def _seed() -> None:
+        db = get_database()
+        await db[collections.CROP_CATALOG].insert_one(crop.to_mongo())
+        await db[collections.USERS].insert_many([farmer.to_mongo(), buyer.to_mongo()])
+        await db[collections.PRODUCE_LISTINGS].insert_one(listing.to_mongo())
+        await reset_mongo_clients()
+
+    asyncio.run(_seed())
+
+    anon_pts = client.get("/api/v1/logistics/map-points")
     assert anon_pts.status_code == 200
     pt = anon_pts.json()[0]
     assert pt["is_exact"] is False
     assert pt["exact_pickup_address"] is None
     assert pt["latitude"] == 16.4200
 
-    # Unauthorized buyer (no order) -> approximate only
-    b_token = api_client.post(
-        "/api/v1/auth/login",
-        json={"identifier": "loc_b@example.com", "password": "Pass!123"},
+    b_token = client.post(
+        "/api/v1/auth/pin-login",
+        json={"phone_number": "+919300000003", "pin": "1234"},
     ).json()["access_token"]
-    buyer_pts = api_client.get(
+    buyer_pts = client.get(
         "/api/v1/logistics/map-points",
         headers={"Authorization": f"Bearer {b_token}"},
     )
     assert buyer_pts.json()[0]["is_exact"] is False
     assert buyer_pts.json()[0]["exact_pickup_address"] is None
 
-    # Owner farmer -> exact pickup location allowed
-    f_token = api_client.post(
-        "/api/v1/auth/login",
-        json={"identifier": "loc_f@example.com", "password": "Pass!123"},
+    f_token = client.post(
+        "/api/v1/auth/pin-login",
+        json={"phone_number": "+919300000002", "pin": "1234"},
     ).json()["access_token"]
-    farmer_pts = api_client.get(
+    farmer_pts = client.get(
         "/api/v1/logistics/map-points",
         headers={"Authorization": f"Bearer {f_token}"},
     )

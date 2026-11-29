@@ -1,12 +1,13 @@
 import logging
 import math
 from dataclasses import dataclass
-from typing import Literal, Protocol
+from typing import Any, Literal, Protocol
 
 import httpx
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from pymongo.asynchronous.database import AsyncDatabase
+from pymongo.errors import DuplicateKeyError
 
+from app.db import collections
 from app.modules.logistics.models import RoadDistanceCache
 
 logger = logging.getLogger(__name__)
@@ -61,7 +62,6 @@ class ApproximateHaversineProvider:
         dest_lon: float,
     ) -> RouteEstimate:
         dist_m = haversine_meters(origin_lat, origin_lon, dest_lat, dest_lon)
-        # Approximate rural travel speed ~35 km/h (~9.72 m/s); not live traffic.
         est_seconds = max(60, round(dist_m / 9.72)) if dist_m > 0 else 0
         return RouteEstimate(
             distance_meters=dist_m,
@@ -121,8 +121,8 @@ def _coord_key(lat: float, lon: float) -> str:
     return f"{lat:.4f},{lon:.4f}"
 
 
-def resolve_route_with_cache(
-    db: Session,
+async def resolve_route_with_cache(
+    db: AsyncDatabase[dict[str, Any]],
     *,
     origin_lat: float,
     origin_lon: float,
@@ -135,12 +135,10 @@ def resolve_route_with_cache(
     o_key = _coord_key(origin_lat, origin_lon)
     d_key = _coord_key(dest_lat, dest_lon)
 
-    cached = db.scalar(
-        select(RoadDistanceCache).where(
-            RoadDistanceCache.origin_key == o_key,
-            RoadDistanceCache.dest_key == d_key,
-        )
+    cached_doc = await db[collections.ROAD_DISTANCE_CACHE].find_one(
+        {"origin_key": o_key, "dest_key": d_key}
     )
+    cached = RoadDistanceCache.from_mongo(cached_doc)
     if cached is not None:
         return RouteEstimate(
             distance_meters=cached.distance_meters,
@@ -161,16 +159,17 @@ def resolve_route_with_cache(
                 dest_lat=dest_lat,
                 dest_lon=dest_lon,
             )
-            db.add(
-                RoadDistanceCache(
-                    origin_key=o_key,
-                    dest_key=d_key,
-                    distance_meters=est.distance_meters,
-                    duration_seconds=est.estimated_travel_seconds,
-                    provider_name=est.provider_name,
-                )
+            cache_entry = RoadDistanceCache(
+                origin_key=o_key,
+                dest_key=d_key,
+                distance_meters=est.distance_meters,
+                duration_seconds=est.estimated_travel_seconds,
+                provider_name=est.provider_name,
             )
-            db.flush()
+            try:
+                await db[collections.ROAD_DISTANCE_CACHE].insert_one(cache_entry.to_mongo())
+            except DuplicateKeyError:
+                pass
             return est
         except Exception as exc:
             logger.warning("OSRM routing unavailable, falling back to Haversine: %s", exc)
@@ -181,4 +180,3 @@ def resolve_route_with_cache(
         dest_lat=dest_lat,
         dest_lon=dest_lon,
     )
-

@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import Literal
 
-TransportResponsibility = Literal["BUYER_PICKUP", "FARMER_DELIVERY", "SHARED"]
+TransportResponsibility = Literal["BUYER_PICKUP"]
 
 
 @dataclass(frozen=True)
@@ -40,15 +40,11 @@ def calculate_transport_economics(
     variable_cost = round(distance_km * metric_tons * variable_rate_paise_per_km_per_ton)
     total_transport = fixed_pickup_cost_paise + variable_cost
 
-    if transport_responsibility == "BUYER_PICKUP":
-        farmer_paid = 0
-        buyer_paid = total_transport
-    elif transport_responsibility == "FARMER_DELIVERY":
-        farmer_paid = total_transport
-        buyer_paid = 0
-    else:
-        farmer_paid = total_transport // 2
-        buyer_paid = total_transport - farmer_paid
+    # Strict farm-gate pricing: buyer always arranges and pays transportation.
+    # Transportation costs are never deducted from farmer revenue.
+    _ = transport_responsibility
+    farmer_paid = 0
+    buyer_paid = total_transport
 
     return TransportEconomicsResult(
         distance_meters=distance_meters,

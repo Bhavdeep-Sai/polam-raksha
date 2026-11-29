@@ -1,6 +1,13 @@
+function toIntlLocale(locale: string): string {
+  if (locale.startsWith("te")) return "te-IN";
+  if (locale.startsWith("hi")) return "hi-IN";
+  if (locale.startsWith("ta")) return "ta-IN";
+  return "en-IN";
+}
+
 export function formatCurrencyPaise(paise: number, locale = "en-IN"): string {
   const rupees = paise / 100;
-  return new Intl.NumberFormat(locale === "te" ? "te-IN" : "en-IN", {
+  return new Intl.NumberFormat(toIntlLocale(locale), {
     style: "currency",
     currency: "INR",
     minimumFractionDigits: paise % 100 === 0 ? 0 : 2,
@@ -9,13 +16,27 @@ export function formatCurrencyPaise(paise: number, locale = "en-IN"): string {
 }
 
 export function formatQuantityGrams(grams: number, locale = "en"): string {
-  const isTelugu = locale.startsWith("te");
+  const gramUnit = locale.startsWith("te")
+    ? "గ్రా"
+    : locale.startsWith("hi")
+      ? "ग्रा"
+      : locale.startsWith("ta")
+        ? "கி"
+        : "g";
+  const kgUnit = locale.startsWith("te")
+    ? "కిలో"
+    : locale.startsWith("hi")
+      ? "किग्रा"
+      : locale.startsWith("ta")
+        ? "கிகி"
+        : "kg";
+
   if (grams < 1000) {
-    return `${grams} ${isTelugu ? "గ్రా" : "g"}`;
+    return `${grams} ${gramUnit}`;
   }
   const kg = grams / 1000;
   const formatted = Number.isInteger(kg) ? kg.toString() : kg.toFixed(2).replace(/\.?0+$/, "");
-  return `${formatted} ${isTelugu ? "కిలో" : "kg"}`;
+  return `${formatted} ${kgUnit}`;
 }
 
 export function formatIstDateTime(utcIso: string, locale = "en"): string {
@@ -23,7 +44,7 @@ export function formatIstDateTime(utcIso: string, locale = "en"): string {
   if (Number.isNaN(date.getTime())) {
     return utcIso;
   }
-  return new Intl.DateTimeFormat(locale.startsWith("te") ? "te-IN" : "en-IN", {
+  return new Intl.DateTimeFormat(toIntlLocale(locale), {
     timeZone: "Asia/Kolkata",
     dateStyle: "medium",
     timeStyle: "short",
@@ -52,4 +73,3 @@ export function computeCountdown(targetUtcIso: string, nowMs = Date.now()): Coun
     isExpired: false,
   };
 }
-
