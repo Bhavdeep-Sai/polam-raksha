@@ -96,7 +96,7 @@ export function ProduceMap({ allowedListingIds }: ProduceMapProps = {}) {
     <Card className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-base font-bold text-brand-ink">
-          Produce Locations ({isOnline ? "Online" : "Offline List Fallback"})
+          {isOnline ? t("map.titleOnline") : t("map.titleOffline")}
         </h3>
         <Button
           variant="outline"
@@ -106,12 +106,12 @@ export function ProduceMap({ allowedListingIds }: ProduceMapProps = {}) {
           {viewMode === "map" ? (
             <>
               <List className="h-4 w-4" aria-hidden="true" />
-              List View
+              {t("map.listView")}
             </>
           ) : (
             <>
               <MapIcon className="h-4 w-4" aria-hidden="true" />
-              Map View
+              {t("map.mapView")}
             </>
           )}
         </Button>
@@ -132,7 +132,7 @@ export function ProduceMap({ allowedListingIds }: ProduceMapProps = {}) {
           columns={[
             {
               key: "crop",
-              header: "Product",
+              header: t("map.colProduct"),
               render: (row) =>
                 getLocalizedCropName(
                   {
@@ -146,7 +146,7 @@ export function ProduceMap({ allowedListingIds }: ProduceMapProps = {}) {
             },
             {
               key: "label",
-              header: "Location",
+              header: t("map.colLocation"),
               render: (row) =>
                 row.is_exact && row.exact_pickup_address
                   ? row.exact_pickup_address
@@ -154,12 +154,12 @@ export function ProduceMap({ allowedListingIds }: ProduceMapProps = {}) {
             },
             {
               key: "qty",
-              header: "Available",
+              header: t("map.colAvailable"),
               render: (row) => <QuantityDisplay grams={row.available_quantity_grams} />,
             },
             {
               key: "price",
-              header: "Floor / kg",
+              header: t("map.colFloorKg"),
               render: (row) => <CurrencyDisplay paise={row.floor_price_paise_per_kg} />,
             },
           ]}

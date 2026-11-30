@@ -30,7 +30,8 @@
     "voiceUnavailable": "Voice guidance unavailable on this browser",
     "noRecords": "No records available yet",
     "pendingPhaseNote": "This module's live workflow will be connected in the upcoming domain phase.",
-    "close": "Close"
+    "close": "Close",
+    "optional": "Optional"
   },
   "status": {
     "ACTIVE": "Active",
@@ -174,7 +175,21 @@
     "allocationNote": "Note: Highest unit-price bid may differ from the best multi-buyer allocation (which also factors in quantity constraints and transport cost).",
     "activeOffersTitle": "Current Eligible Offers",
     "myRevisionsTitle": "My Bid Revision History",
-    "serverSyncedCountdown": "Server-Synced Time Remaining"
+    "serverSyncedCountdown": "Server-Synced Time Remaining",
+    "collectionEtaLabel": "Pickup ETA (hours)",
+    "standbyHoursLabel": "Standby valid (hours)",
+    "privateTransportEstimate": "Your transport est. (₹)",
+    "transportPaidByBuyerHint": "Buyer arranges & pays pickup; never deducted from farmer."
+  },
+  "map": {
+    "titleOnline": "Produce Locations (Online)",
+    "titleOffline": "Produce Locations (Offline List Fallback)",
+    "listView": "List View",
+    "mapView": "Map View",
+    "colProduct": "Product",
+    "colLocation": "Location",
+    "colAvailable": "Available",
+    "colFloorKg": "Floor / kg"
   },
   "auth": {
     "loginTitle": "Sign In to PolamRaksha",

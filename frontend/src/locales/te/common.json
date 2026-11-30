@@ -30,7 +30,8 @@
     "voiceUnavailable": "ఈ బ్రౌజర్‌లో వాయిస్ సహాయం అందుబాటులో లేదు",
     "noRecords": "ప్రస్తుతం వివరాలు అందుబాటులో లేవు",
     "pendingPhaseNote": "ఈ విభాగం యొక్క పూర్తి సేవలు తదుపరి దశలో జోడించబడతాయి.",
-    "close": "మూసివేయండి"
+    "close": "మూసివేయండి",
+    "optional": "ఐచ్ఛికం"
   },
   "status": {
     "ACTIVE": "యాక్టివ్",
@@ -174,7 +175,21 @@
     "allocationNote": "గమనిక: అత్యధిక యూనిట్ ధర మరియు ఉత్తమ మొత్తం కేటాయింపు (రవాణా ఖర్చు & పరిమాణం ఆధారంగా) భిన్నంగా ఉండవచ్చు.",
     "activeOffersTitle": "ప్రస్తుత అర్హత గల ఆఫర్లు",
     "myRevisionsTitle": "నా బిడ్ సవరణల చరిత్ర",
-    "serverSyncedCountdown": "సర్వర్ సమయంతో మిగిలిన కాలం"
+    "serverSyncedCountdown": "సర్వర్ సమయంతో మిగిలిన కాలం",
+    "collectionEtaLabel": "పికప్ సమయం (గంటలు)",
+    "standbyHoursLabel": "స్టాండ్‌బై గడువు (గంటలు)",
+    "privateTransportEstimate": "మీ రవాణా అంచనా (₹)",
+    "transportPaidByBuyerHint": "రవాణా కొనుగోలుదారు భరిస్తారు; రైతు నుండి ఎప్పుడూ తగ్గించబడదు."
+  },
+  "map": {
+    "titleOnline": "పంట స్థానాలు (ఆన్‌లైన్)",
+    "titleOffline": "పంట స్థానాలు (ఆఫ్‌లైన్ జాబితా)",
+    "listView": "జాబితా వీక్షణ",
+    "mapView": "మ్యాప్ వీక్షణ",
+    "colProduct": "పంట",
+    "colLocation": "ప్రాంతం",
+    "colAvailable": "అందుబాటులో",
+    "colFloorKg": "కనీస ధర / కిలో"
   },
   "auth": {
     "loginTitle": "పొలంరక్షలో లాగిన్ చేయండి",
