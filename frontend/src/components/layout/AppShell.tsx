@@ -21,7 +21,7 @@ export function AppShell({ children, showSidebar = true }: AppShellProps) {
       <Header navItems={navItems} />
       <PwaStatusBar />
       <div className="mx-auto flex w-full max-w-7xl flex-1">
-        {showSidebar ? <Sidebar items={navItems} largeControls={isFarmer} /> : null}
+        {showSidebar && user ? <Sidebar items={navItems} largeControls={isFarmer} /> : null}
         <main className="min-w-0 flex-1 px-4 py-4 sm:px-6 sm:py-6">
           {children}
         </main>
