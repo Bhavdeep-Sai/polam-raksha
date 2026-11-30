@@ -1,7 +1,13 @@
 # Progress Tracker — PolamRaksha (పొలంరక్ష)
 
 ## Current Phase
-- **Phase 2 Production Hardening, Integration & Launch Preparation** — **Completed** (Staging-ready: E2E Phone+OTP+PIN verified, Security Hardening, OTP/Notification/Photo Storage Adapters, Production Config Validation)
+- **Phase 13 — Deployment & Production UI Polish** — **In Progress**
+  - Backend live on Render (`polam-raksha.onrender.com`), frontend on Vercel (`polam-raksha-nine.vercel.app`)
+  - Admin bootstrapped: `+919000000099` / PIN `9999` via `ensure_default_admin` on startup
+  - In-process background worker (`RUN_IN_PROCESS_WORKER=true`) avoids Render paid tier
+  - Hamburger mobile nav replacing bottom bar; sidebar hidden for unauthenticated users
+  - Location geocoding module with 60+ AP/Telangana locations; map-points API cleaned up
+  - **Pending:** Fix `VITE_WS_BASE_URL` on Vercel (`https://` → `wss://`) for real-time WebSocket auctions
 
 ---
 
@@ -22,12 +28,10 @@
 | Phase 10 | Progressive Web Application (`vite-plugin-pwa`, Web Manifest, Maskable Icons, Strict NetworkOnly Private API Rules, Offline Farmer Drafts, Online-Only Bid Guards & `docs/PWA.md`) | **Done** |
 | Phase 11 | Security & Correctness Review (`errors.py` Validation Fix, `photo_urls` XSS Validation, Failure/Benchmark Suite & `docs/TEST_REPORT.md`) | **Done** |
 | Phase 12 | Principal Engineering Code Audit (N+1 Query Elimination, Allocation Hydration Consolidation, `React.lazy()` 58% Initial Bundle Reduction & `docs/CODE_AUDIT.md`) | **Done** |
-| Phase 4 | Real-Time Auctions, Bidding & Native WebSockets | Pending |
-| Phase 5 | OR-Tools CP-SAT Allocation, Transport Optimization & Cancellation Recovery | Pending |
-| Phase 6 | Bilingual UI (Telugu/English), Accessibility, Voice Guidance, Maps & Analytics | Pending |
-| Phase 7 | Security Hardening, E2E Testing & Hackathon Readiness | Pending |
+| Phase 13 | Deployment & Production UI Polish (Render + Vercel, in-process worker, admin seed, hamburger nav, geocoding, map-points, sidebar auth-guard) | **In Progress** |
 
 ---
 
 ## Notes
 - Phase 2 verified with 13 passing Pytest tests (including Alembic `upgrade head` migration, DB inventory constraint checks, RBAC/ownership/assisted-access, and refresh-token rotation/logout), `alembic upgrade head --sql` PostgreSQL DDL compilation, Ruff, Mypy, and frontend OpenAPI TypeScript regeneration + `tsc --noEmit` + Vitest + Vite build.
+- Phase 13: `tsc --noEmit` clean, `vite build` succeeds. Backend health check `200 OK`. Admin `+919000000099` / PIN `9999` auto-seeded on startup. **Remaining:** set `VITE_WS_BASE_URL=wss://polam-raksha.onrender.com` in Vercel env vars and redeploy to enable live auction WebSockets.
