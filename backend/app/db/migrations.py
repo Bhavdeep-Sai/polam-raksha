@@ -448,6 +448,36 @@ async def ensure_default_crop_catalog(db: AsyncDatabase[dict[str, Any]]) -> None
             )
 
 
+async def ensure_default_admin(db: AsyncDatabase[dict[str, Any]]) -> None:
+    """Idempotently ensure the primary platform administrator account exists."""
+    from app.core.security import hash_secret
+    from app.modules.users.models import User, UserRole
+
+    phone = "+919000000099"
+    existing = await db[collections.USERS].find_one({"phone_number": phone})
+    if existing is None:
+        admin_user = User(
+            email="admin@polamraksha.local",
+            phone_number=phone,
+            full_name="PolamRaksha Admin",
+            preferred_language="en",
+            role=UserRole.ADMIN,
+            pin_hash=hash_secret("9999"),
+            is_phone_verified=True,
+            is_active=True,
+        )
+        await db[collections.USERS].insert_one(admin_user.to_mongo())
+        return
+
+    updates: dict[str, Any] = {}
+    if existing.get("full_name") == "PolamRaksha Demo Admin":
+        updates["full_name"] = "PolamRaksha Admin"
+    if existing.get("email") == "demo.admin@polamraksha.local":
+        updates["email"] = "admin@polamraksha.local"
+    if updates:
+        await db[collections.USERS].update_one({"_id": existing["_id"]}, {"$set": updates})
+
+
 async def apply_migrations(db: AsyncDatabase[dict[str, Any]]) -> list[str]:
     """Idempotently create collections, apply JSON Schema validators, and build indexes."""
     existing = set(await db.list_collection_names())

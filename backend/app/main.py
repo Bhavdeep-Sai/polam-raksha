@@ -9,7 +9,11 @@ from fastapi.responses import JSONResponse
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
-from app.db.migrations import apply_migrations, ensure_default_crop_catalog
+from app.db.migrations import (
+    apply_migrations,
+    ensure_default_admin,
+    ensure_default_crop_catalog,
+)
 from app.db.mongo import close_mongo_clients, get_database
 from app.modules.admin.router import router as admin_router
 from app.modules.allocation.router import router as allocation_router
@@ -41,6 +45,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     await apply_migrations(db)
     if settings.app_env != "test":
         await ensure_default_crop_catalog(db)
+        await ensure_default_admin(db)
 
     worker_stop = asyncio.Event()
     worker_task: asyncio.Task[None] | None = None

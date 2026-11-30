@@ -1,13 +1,16 @@
-import { Bell, LogOut, Sprout } from "lucide-react";
+import { Bell, LogOut, Menu, Sprout, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, NavLink, useNavigate } from "react-router-dom";
 
 import { LanguageSwitcher } from "@/components/layout/LanguageSwitcher";
+import { NavIcon } from "@/components/layout/Sidebar";
 import { Button } from "@/components/ui/button";
 import { getDefaultRouteForRole, useAuth } from "@/features/auth/AuthContext";
 import { NotificationCenter } from "@/features/notifications/NotificationCenter";
 import { useMyNotificationsQuery } from "@/hooks/queries";
+import type { NavItem } from "@/lib/navigation";
+import { cn } from "@/lib/utils";
 
 function HeaderNotificationsButton() {
   const { t } = useTranslation();
@@ -61,11 +64,16 @@ function HeaderNotificationsButton() {
   );
 }
 
-export function Header() {
+interface HeaderProps {
+  navItems?: NavItem[];
+}
+
+export function Header({ navItems = [] }: HeaderProps) {
   const { t } = useTranslation();
   const { user, isAuthenticated, logout } = useAuth();
   const navigate = useNavigate();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const handleLogout = async () => {
     if (isLoggingOut) return;
@@ -102,8 +110,25 @@ export function Header() {
         </Link>
 
         <div className="flex flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-2">
-          <div className="order-2 sm:order-1">
+          <div className="order-2 flex items-center gap-1.5 sm:order-1">
             <LanguageSwitcher />
+            {navItems.length > 0 ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="min-h-10 px-2.5 md:hidden"
+                aria-label={t("nav.mobileLabel", "Mobile navigation")}
+                aria-expanded={menuOpen}
+                onClick={() => setMenuOpen((prev) => !prev)}
+              >
+                {menuOpen ? (
+                  <X className="h-5 w-5" aria-hidden="true" />
+                ) : (
+                  <Menu className="h-5 w-5" aria-hidden="true" />
+                )}
+              </Button>
+            ) : null}
           </div>
           {isAuthenticated && user ? (
             <div className="order-1 flex items-center gap-1.5 sm:order-2 sm:gap-2">
@@ -141,6 +166,35 @@ export function Header() {
           )}
         </div>
       </div>
+
+      {menuOpen && navItems.length > 0 ? (
+        <nav
+          aria-label={t("nav.mobileLabel", "Mobile navigation")}
+          className="border-t border-brand-border bg-brand-surface px-3 py-3 md:hidden"
+        >
+          <div className="grid gap-1">
+            {navItems.map((item) => (
+              <NavLink
+                key={item.path}
+                to={item.path}
+                end={item.path.split("/").length <= 2}
+                onClick={() => setMenuOpen(false)}
+                className={({ isActive }) =>
+                  cn(
+                    "flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm font-semibold transition-colors",
+                    isActive
+                      ? "bg-brand-primary text-white"
+                      : "text-brand-ink hover:bg-brand-muted",
+                  )
+                }
+              >
+                <NavIcon icon={item.icon} className="h-4 w-4 shrink-0" />
+                <span>{t(item.labelKey)}</span>
+              </NavLink>
+            ))}
+          </div>
+        </nav>
+      ) : null}
     </header>
   );
 }

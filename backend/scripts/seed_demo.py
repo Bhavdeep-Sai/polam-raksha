@@ -236,11 +236,11 @@ async def seed_demo_data(db: AsyncDatabase[dict[str, Any]]) -> None:
         await db[collections.ORDERS].insert_one(order.to_mongo())
 
     await _get_or_create_user(
-        email="demo.admin@polamraksha.local",
+        email="admin@polamraksha.local",
         phone="+919000000099",
-        full_name="PolamRaksha Demo Admin",
+        full_name="PolamRaksha Admin",
         role=UserRole.ADMIN,
-        secret="DemoAdmin#2026",
+        secret="PolamAdmin#2026",
         pin="9999",
     )
 
