@@ -62,7 +62,10 @@ class ResolveDisputeRequest(BaseModel):
 class AuditEventSummary(BaseModel):
     id: uuid.UUID
     actor_user_id: uuid.UUID | None = None
+    actor_name: str | None = None
+    actor_role: str | None = None
     acting_as_farmer_id: uuid.UUID | None = None
+    farmer_name: str | None = None
     action: str
     resource_type: str
     resource_id: str | None = None
@@ -79,14 +82,93 @@ class IntegrationHealthItem(BaseModel):
 
 
 class AdminOperationalOverview(BaseModel):
+    total_farmers_count: int = 0
+    total_buyers_count: int = 0
+    verified_buyers_count: int = 0
+    active_operators_count: int = 0
+    active_listings_count: int = 0
     active_auctions_count: int
+    pending_allocation_approvals_count: int = 0
     pending_confirmations_count: int
+    confirmed_orders_count: int = 0
+    completed_collections_count: int = 0
     expired_listings_count: int
     failed_collections_count: int
     recovery_events_count: int
+    total_collected_grams: int = 0
+    estimated_farmer_revenue_paise: int = 0
+    reported_payments_paise: int = 0
     open_disputes_count: int
     pending_jobs_count: int
     failed_jobs_count: int
     unpublished_outbox_count: int
     integrations: list[IntegrationHealthItem]
+
+
+class AdminAuctionSummary(BaseModel):
+    id: uuid.UUID
+    listing_id: uuid.UUID
+    farmer_id: uuid.UUID
+    farmer_name: str
+    crop_id: uuid.UUID
+    crop_code: str | None = None
+    crop_name_en: str | None = None
+    crop_name_te: str | None = None
+    crop_name_hi: str | None = None
+    crop_name_ta: str | None = None
+    total_quantity_grams: int
+    available_quantity_grams: int
+    min_bid_paise_per_kg: int
+    bids_count: int
+    status: str
+    starts_at: datetime
+    ends_at: datetime
+    collection_deadline_at: datetime
+    allocation_status: str
+    order_ids: list[uuid.UUID] = Field(default_factory=list)
+    is_simulated: bool = False
+
+
+class AdminFailedCollectionSummary(BaseModel):
+    order_id: uuid.UUID
+    listing_id: uuid.UUID
+    farmer_id: uuid.UUID
+    farmer_name: str
+    buyer_id: uuid.UUID
+    buyer_name: str
+    crop_code: str | None = None
+    crop_name_en: str | None = None
+    crop_name_te: str | None = None
+    crop_name_hi: str | None = None
+    crop_name_ta: str | None = None
+    affected_quantity_grams: int
+    pickup_deadline_at: datetime
+    failure_timestamp: datetime
+    failure_classification: str
+    failure_reason: str | None = None
+    payment_status: str
+    recovery_eligible: bool
+    recovery_status: str
+
+
+class AdminRecoverySummary(BaseModel):
+    original_order_id: uuid.UUID
+    original_allocation_id: uuid.UUID
+    listing_id: uuid.UUID
+    farmer_name: str
+    crop_name_en: str | None = None
+    crop_name_te: str | None = None
+    crop_name_hi: str | None = None
+    crop_name_ta: str | None = None
+    affected_quantity_grams: int
+    recovery_trigger: str
+    remaining_collection_deadline_at: datetime
+    standby_buyers_count: int
+    recovery_allocation_runs_count: int
+    farmer_approval_status: str
+    buyer_confirmation_status: str
+    recovered_quantity_grams: int
+    remaining_unallocated_grams: int
+    final_outcome: str
+    created_at: datetime
 

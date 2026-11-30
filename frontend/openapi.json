@@ -34,7 +34,7 @@
           "system"
         ],
         "summary": "Service readiness check",
-        "description": "Verify PostgreSQL connectivity for readiness probes.",
+        "description": "Verify MongoDB replica-set connectivity for readiness probes.",
         "operationId": "readiness_check_api_v1_ready_get",
         "responses": {
           "200": {
@@ -436,6 +436,165 @@
         ]
       }
     },
+    "/api/v1/auth/pin-reset": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Reset login PIN using a verified RESET_PIN OTP challenge",
+        "operationId": "pin_reset_api_v1_auth_pin_reset_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PinResetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/deactivate": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Consent-based account deactivation and optional PII anonymization",
+        "operationId": "deactivate_api_v1_auth_deactivate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeactivateAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Deactivate Api V1 Auth Deactivate Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/farmers/me/profile": {
+      "get": {
+        "tags": [
+          "farmers"
+        ],
+        "summary": "Get authenticated farmer's self-service profile",
+        "operationId": "get_my_farmer_profile_api_v1_farmers_me_profile_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FarmerSelfProfileResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "farmers"
+        ],
+        "summary": "Update authenticated farmer's allowed profile fields",
+        "operationId": "update_my_farmer_profile_api_v1_farmers_me_profile_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FarmerSelfProfileUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FarmerSelfProfileResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/farmers/assisted": {
       "get": {
         "tags": [
@@ -554,6 +713,76 @@
         }
       }
     },
+    "/api/v1/buyers/me/profile": {
+      "get": {
+        "tags": [
+          "buyers"
+        ],
+        "summary": "Get authenticated buyer's self-service profile",
+        "operationId": "get_my_buyer_profile_api_v1_buyers_me_profile_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuyerSelfProfileResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "buyers"
+        ],
+        "summary": "Update authenticated buyer's allowed profile fields",
+        "operationId": "update_my_buyer_profile_api_v1_buyers_me_profile_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BuyerSelfProfileUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuyerSelfProfileResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/crops": {
       "get": {
         "tags": [
@@ -561,17 +790,141 @@
         ],
         "summary": "List bilingual crop catalog",
         "operationId": "get_crop_catalog_api_v1_crops_get",
+        "parameters": [
+          {
+            "name": "include_inactive",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Inactive"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/CropCatalogItem"
                   },
-                  "type": "array",
                   "title": "Response Get Crop Catalog Api V1 Crops Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "crops"
+        ],
+        "summary": "Create a new crop in the catalog (admin only)",
+        "operationId": "admin_create_crop_api_v1_crops_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCropRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CropCatalogItem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/crops/{crop_id}": {
+      "patch": {
+        "tags": [
+          "crops"
+        ],
+        "summary": "Update or activate/deactivate a crop (admin only)",
+        "operationId": "admin_update_crop_api_v1_crops__crop_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "crop_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Crop Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCropRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CropCatalogItem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -907,13 +1260,331 @@
         }
       }
     },
+    "/api/v1/listings/photos": {
+      "post": {
+        "tags": [
+          "listings"
+        ],
+        "summary": "Upload a produce photo",
+        "operationId": "upload_produce_photo_api_v1_listings_photos_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "farmer_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Farmer Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_produce_photo_api_v1_listings_photos_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Upload Produce Photo Api V1 Listings Photos Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/listings/photos/{farmer_id}/{filename}": {
+      "get": {
+        "tags": [
+          "listings"
+        ],
+        "summary": "Fetch a stored produce photo",
+        "operationId": "get_produce_photo_api_v1_listings_photos__farmer_id___filename__get",
+        "parameters": [
+          {
+            "name": "farmer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Farmer Id"
+            }
+          },
+          {
+            "name": "filename",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Filename"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "listings"
+        ],
+        "summary": "Delete a stored produce photo",
+        "operationId": "delete_produce_photo_api_v1_listings_photos__farmer_id___filename__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "farmer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Farmer Id"
+            }
+          },
+          {
+            "name": "filename",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Filename"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Delete Produce Photo Api V1 Listings Photos  Farmer Id   Filename  Delete"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auctions": {
       "get": {
         "tags": [
           "auctions"
         ],
-        "summary": "List open and closing auctions",
+        "summary": "List open and closing auctions with optional marketplace filters",
         "operationId": "get_open_auctions_api_v1_auctions_get",
+        "parameters": [
+          {
+            "name": "crop_code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Crop Code"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "max_price_paise",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Price Paise"
+            }
+          },
+          {
+            "name": "min_qty_grams",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Qty Grams"
+            }
+          },
+          {
+            "name": "status_filter",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status Filter"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AuctionDetailResponse"
+                  },
+                  "title": "Response Get Open Auctions Api V1 Auctions Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auctions/my-bids": {
+      "get": {
+        "tags": [
+          "auctions"
+        ],
+        "summary": "List authenticated buyer's bids, revisions, eligibility, and outcomes",
+        "operationId": "get_my_bids_api_v1_auctions_my_bids_get",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -921,15 +1592,20 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/AuctionDetailResponse"
+                    "$ref": "#/components/schemas/BuyerBidSummaryResponse"
                   },
                   "type": "array",
-                  "title": "Response Get Open Auctions Api V1 Auctions Get"
+                  "title": "Response Get My Bids Api V1 Auctions My Bids Get"
                 }
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/api/v1/auctions/{auction_id}": {
@@ -1120,6 +1796,88 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ApproveAllocationRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AllocationRunResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/allocations/{run_id}/reject": {
+      "post": {
+        "tags": [
+          "allocations"
+        ],
+        "summary": "Farmer or assigned operator rejects a pending allocation proposal",
+        "operationId": "reject_allocation_api_v1_allocations__run_id__reject_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RejectAllocationRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -1224,6 +1982,402 @@
             "HTTPBearer": []
           }
         ]
+      }
+    },
+    "/api/v1/orders/mine": {
+      "get": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "Get My Orders",
+        "operationId": "get_my_orders_api_v1_orders_mine_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/OrderSummaryResponse"
+                  },
+                  "type": "array",
+                  "title": "Response Get My Orders Api V1 Orders Mine Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/orders/reliability/me": {
+      "get": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "Get My Reliability",
+        "operationId": "get_my_reliability_api_v1_orders_reliability_me_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuyerReliabilitySummaryResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/orders/{order_id}": {
+      "get": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "Get Order By Id",
+        "operationId": "get_order_by_id_api_v1_orders__order_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Order Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderSummaryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orders/{order_id}/confirm": {
+      "post": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "Confirm Order Endpoint",
+        "operationId": "confirm_order_endpoint_api_v1_orders__order_id__confirm_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Order Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmOrderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderSummaryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orders/{order_id}/cancel": {
+      "post": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "Cancel Order Endpoint",
+        "operationId": "cancel_order_endpoint_api_v1_orders__order_id__cancel_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Order Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelOrderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Cancel Order Endpoint Api V1 Orders  Order Id  Cancel Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orders/{order_id}/collect": {
+      "post": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "Collect Order Endpoint",
+        "operationId": "collect_order_endpoint_api_v1_orders__order_id__collect_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Order Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectOrderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderSummaryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orders/{order_id}/payment-ack": {
+      "post": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "Payment Ack Endpoint",
+        "operationId": "payment_ack_endpoint_api_v1_orders__order_id__payment_ack_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Order Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentAckRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderSummaryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orders/{order_id}/dispute": {
+      "post": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "Dispute Order Endpoint",
+        "operationId": "dispute_order_endpoint_api_v1_orders__order_id__dispute_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Order Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisputeOrderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisputeCase"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/ivr/prompts": {
@@ -1353,7 +2507,7 @@
         "tags": [
           "ivr"
         ],
-        "summary": "Authenticated telephony provider webhook (Asterisk/SIP or Exotel)",
+        "summary": "Authenticated telephony provider webhook (Asterisk/SIP or Exotel GET/POST)",
         "operationId": "provider_webhook_api_v1_ivr_webhooks__provider__post",
         "parameters": [
           {
@@ -1363,6 +2517,22 @@
             "schema": {
               "type": "string",
               "title": "Provider"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Token"
             }
           },
           {
@@ -1379,6 +2549,112 @@
                 }
               ],
               "title": "X-Provider-Signature"
+            }
+          },
+          {
+            "name": "x-webhook-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Webhook-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Provider Webhook Api V1 Ivr Webhooks  Provider  Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "ivr"
+        ],
+        "summary": "Authenticated telephony provider webhook (Asterisk/SIP or Exotel GET/POST)",
+        "operationId": "provider_webhook_api_v1_ivr_webhooks__provider__post",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Provider"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Token"
+            }
+          },
+          {
+            "name": "x-provider-signature",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Provider-Signature"
+            }
+          },
+          {
+            "name": "x-webhook-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Webhook-Token"
             }
           }
         ],
@@ -1433,6 +2709,679 @@
                 "schema": {
                   "$ref": "#/components/schemas/VoiceExtractResponse"
                 }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ivr/exotel/gather": {
+      "get": {
+        "tags": [
+          "ivr-exotel"
+        ],
+        "summary": "Read-only Exotel Gather applet dynamic configuration (no state mutation)",
+        "operationId": "exotel_gather_config_api_v1_ivr_exotel_gather_get",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Token"
+            }
+          },
+          {
+            "name": "x-webhook-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Webhook-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Exotel Gather Config Api V1 Ivr Exotel Gather Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ivr/exotel/passthru": {
+      "post": {
+        "tags": [
+          "ivr-exotel"
+        ],
+        "summary": "Stateful Exotel Passthru handler (200 OK = Choice A Success, 302 = Choice B Failure)",
+        "operationId": "exotel_passthru_api_v1_ivr_exotel_passthru_post",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Token"
+            }
+          },
+          {
+            "name": "x-webhook-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Webhook-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "ivr-exotel"
+        ],
+        "summary": "Stateful Exotel Passthru handler (200 OK = Choice A Success, 302 = Choice B Failure)",
+        "operationId": "exotel_passthru_api_v1_ivr_exotel_passthru_post",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Token"
+            }
+          },
+          {
+            "name": "x-webhook-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Webhook-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ivr/exotel/switchcase": {
+      "post": {
+        "tags": [
+          "ivr-exotel"
+        ],
+        "summary": "Read-only Exotel Switchcase state selector (text/plain JSON)",
+        "operationId": "exotel_switchcase_api_v1_ivr_exotel_switchcase_post",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Token"
+            }
+          },
+          {
+            "name": "x-webhook-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Webhook-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "ivr-exotel"
+        ],
+        "summary": "Read-only Exotel Switchcase state selector (text/plain JSON)",
+        "operationId": "exotel_switchcase_api_v1_ivr_exotel_switchcase_post",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Token"
+            }
+          },
+          {
+            "name": "x-webhook-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Webhook-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ivr/exotel/audio-prompt": {
+      "head": {
+        "tags": [
+          "ivr-exotel"
+        ],
+        "summary": "Dynamic Exotel Greeting audio URL list (text/plain, 1 URL per line)",
+        "operationId": "exotel_dynamic_audio_prompt_api_v1_ivr_exotel_audio_prompt_head",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Token"
+            }
+          },
+          {
+            "name": "x-webhook-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Webhook-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "ivr-exotel"
+        ],
+        "summary": "Dynamic Exotel Greeting audio URL list (text/plain, 1 URL per line)",
+        "operationId": "exotel_dynamic_audio_prompt_api_v1_ivr_exotel_audio_prompt_head",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Token"
+            }
+          },
+          {
+            "name": "x-webhook-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Webhook-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ivr/exotel/dynamic-audio/{clip_id}.wav": {
+      "head": {
+        "tags": [
+          "ivr-exotel"
+        ],
+        "summary": "Serve short-lived signed personalized 8kHz mono 16-bit PCM WAV",
+        "operationId": "serve_signed_dynamic_audio_api_v1_ivr_exotel_dynamic_audio__clip_id__wav_head",
+        "parameters": [
+          {
+            "name": "clip_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Clip Id"
+            }
+          },
+          {
+            "name": "sid",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Sid"
+            }
+          },
+          {
+            "name": "exp",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 0,
+              "title": "Exp"
+            }
+          },
+          {
+            "name": "sig",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Sig"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "ivr-exotel"
+        ],
+        "summary": "Serve short-lived signed personalized 8kHz mono 16-bit PCM WAV",
+        "operationId": "serve_signed_dynamic_audio_api_v1_ivr_exotel_dynamic_audio__clip_id__wav_head",
+        "parameters": [
+          {
+            "name": "clip_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Clip Id"
+            }
+          },
+          {
+            "name": "sid",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Sid"
+            }
+          },
+          {
+            "name": "exp",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 0,
+              "title": "Exp"
+            }
+          },
+          {
+            "name": "sig",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Sig"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ivr/audio/{lang}/{filename}": {
+      "head": {
+        "tags": [
+          "ivr-exotel"
+        ],
+        "summary": "Serve 8kHz mono 16-bit PCM Telugu/English WAV audio for Exotel",
+        "operationId": "serve_ivr_audio_api_v1_ivr_audio__lang___filename__head",
+        "parameters": [
+          {
+            "name": "lang",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Lang"
+            }
+          },
+          {
+            "name": "filename",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Filename"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "ivr-exotel"
+        ],
+        "summary": "Serve 8kHz mono 16-bit PCM Telugu/English WAV audio for Exotel",
+        "operationId": "serve_ivr_audio_api_v1_ivr_audio__lang___filename__head",
+        "parameters": [
+          {
+            "name": "lang",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Lang"
+            }
+          },
+          {
+            "name": "filename",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Filename"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
               }
             }
           },
@@ -1600,6 +3549,54 @@
         ]
       }
     },
+    "/api/v1/notifications/push-subscriptions": {
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Register a browser Web Push subscription",
+        "operationId": "save_push_subscription_api_v1_notifications_push_subscriptions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushSubscriptionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Save Push Subscription Api V1 Notifications Push Subscriptions Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/notifications": {
       "get": {
         "tags": [
@@ -1676,6 +3673,36 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/notifications/acknowledge-all": {
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Mark all notifications for the current user as read",
+        "operationId": "ack_all_my_notifications_api_v1_notifications_acknowledge_all_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "type": "object",
+                  "title": "Response Ack All My Notifications Api V1 Notifications Acknowledge All Post"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/api/v1/admin/overview": {
@@ -2044,6 +4071,281 @@
         }
       }
     },
+    "/api/v1/admin/auctions": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List all marketplace auctions with farmer, crop, bid count, and allocation status",
+        "operationId": "admin_list_auctions_api_v1_admin_auctions_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "crop_code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Crop Code"
+            }
+          },
+          {
+            "name": "status_filter",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status Filter"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminAuctionSummary"
+                  },
+                  "title": "Response Admin List Auctions Api V1 Admin Auctions Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/failed-collections": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List cancelled, expired, disputed, and missed-collection orders",
+        "operationId": "admin_list_failed_collections_api_v1_admin_failed_collections_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "classification",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Classification"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminFailedCollectionSummary"
+                  },
+                  "title": "Response Admin List Failed Collections Api V1 Admin Failed Collections Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/recovery": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List marketplace cancellation recovery workflows and outcomes",
+        "operationId": "admin_list_recoveries_api_v1_admin_recovery_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminRecoverySummary"
+                  },
+                  "title": "Response Admin List Recoveries Api V1 Admin Recovery Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/audit-events": {
       "get": {
         "tags": [
@@ -2087,6 +4389,45 @@
                 }
               ],
               "title": "Resource Type"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
             }
           }
         ],
@@ -2515,15 +4856,353 @@
   },
   "components": {
     "schemas": {
+      "AdminAuctionSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "listing_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Listing Id"
+          },
+          "farmer_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Farmer Id"
+          },
+          "farmer_name": {
+            "type": "string",
+            "title": "Farmer Name"
+          },
+          "crop_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Crop Id"
+          },
+          "crop_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Code"
+          },
+          "crop_name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name En"
+          },
+          "crop_name_te": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name Te"
+          },
+          "crop_name_hi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name Hi"
+          },
+          "crop_name_ta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name Ta"
+          },
+          "total_quantity_grams": {
+            "type": "integer",
+            "title": "Total Quantity Grams"
+          },
+          "available_quantity_grams": {
+            "type": "integer",
+            "title": "Available Quantity Grams"
+          },
+          "min_bid_paise_per_kg": {
+            "type": "integer",
+            "title": "Min Bid Paise Per Kg"
+          },
+          "bids_count": {
+            "type": "integer",
+            "title": "Bids Count"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Starts At"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ends At"
+          },
+          "collection_deadline_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Collection Deadline At"
+          },
+          "allocation_status": {
+            "type": "string",
+            "title": "Allocation Status"
+          },
+          "order_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Order Ids"
+          },
+          "is_simulated": {
+            "type": "boolean",
+            "title": "Is Simulated",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "listing_id",
+          "farmer_id",
+          "farmer_name",
+          "crop_id",
+          "total_quantity_grams",
+          "available_quantity_grams",
+          "min_bid_paise_per_kg",
+          "bids_count",
+          "status",
+          "starts_at",
+          "ends_at",
+          "collection_deadline_at",
+          "allocation_status"
+        ],
+        "title": "AdminAuctionSummary"
+      },
+      "AdminFailedCollectionSummary": {
+        "properties": {
+          "order_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Order Id"
+          },
+          "listing_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Listing Id"
+          },
+          "farmer_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Farmer Id"
+          },
+          "farmer_name": {
+            "type": "string",
+            "title": "Farmer Name"
+          },
+          "buyer_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Buyer Id"
+          },
+          "buyer_name": {
+            "type": "string",
+            "title": "Buyer Name"
+          },
+          "crop_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Code"
+          },
+          "crop_name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name En"
+          },
+          "crop_name_te": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name Te"
+          },
+          "crop_name_hi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name Hi"
+          },
+          "crop_name_ta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name Ta"
+          },
+          "affected_quantity_grams": {
+            "type": "integer",
+            "title": "Affected Quantity Grams"
+          },
+          "pickup_deadline_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Pickup Deadline At"
+          },
+          "failure_timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Failure Timestamp"
+          },
+          "failure_classification": {
+            "type": "string",
+            "title": "Failure Classification"
+          },
+          "failure_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Reason"
+          },
+          "payment_status": {
+            "type": "string",
+            "title": "Payment Status"
+          },
+          "recovery_eligible": {
+            "type": "boolean",
+            "title": "Recovery Eligible"
+          },
+          "recovery_status": {
+            "type": "string",
+            "title": "Recovery Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "order_id",
+          "listing_id",
+          "farmer_id",
+          "farmer_name",
+          "buyer_id",
+          "buyer_name",
+          "affected_quantity_grams",
+          "pickup_deadline_at",
+          "failure_timestamp",
+          "failure_classification",
+          "payment_status",
+          "recovery_eligible",
+          "recovery_status"
+        ],
+        "title": "AdminFailedCollectionSummary"
+      },
       "AdminOperationalOverview": {
         "properties": {
+          "total_farmers_count": {
+            "type": "integer",
+            "title": "Total Farmers Count",
+            "default": 0
+          },
+          "total_buyers_count": {
+            "type": "integer",
+            "title": "Total Buyers Count",
+            "default": 0
+          },
+          "verified_buyers_count": {
+            "type": "integer",
+            "title": "Verified Buyers Count",
+            "default": 0
+          },
+          "active_operators_count": {
+            "type": "integer",
+            "title": "Active Operators Count",
+            "default": 0
+          },
+          "active_listings_count": {
+            "type": "integer",
+            "title": "Active Listings Count",
+            "default": 0
+          },
           "active_auctions_count": {
             "type": "integer",
             "title": "Active Auctions Count"
           },
+          "pending_allocation_approvals_count": {
+            "type": "integer",
+            "title": "Pending Allocation Approvals Count",
+            "default": 0
+          },
           "pending_confirmations_count": {
             "type": "integer",
             "title": "Pending Confirmations Count"
+          },
+          "confirmed_orders_count": {
+            "type": "integer",
+            "title": "Confirmed Orders Count",
+            "default": 0
+          },
+          "completed_collections_count": {
+            "type": "integer",
+            "title": "Completed Collections Count",
+            "default": 0
           },
           "expired_listings_count": {
             "type": "integer",
@@ -2536,6 +5215,21 @@
           "recovery_events_count": {
             "type": "integer",
             "title": "Recovery Events Count"
+          },
+          "total_collected_grams": {
+            "type": "integer",
+            "title": "Total Collected Grams",
+            "default": 0
+          },
+          "estimated_farmer_revenue_paise": {
+            "type": "integer",
+            "title": "Estimated Farmer Revenue Paise",
+            "default": 0
+          },
+          "reported_payments_paise": {
+            "type": "integer",
+            "title": "Reported Payments Paise",
+            "default": 0
           },
           "open_disputes_count": {
             "type": "integer",
@@ -2575,6 +5269,138 @@
           "integrations"
         ],
         "title": "AdminOperationalOverview"
+      },
+      "AdminRecoverySummary": {
+        "properties": {
+          "original_order_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Original Order Id"
+          },
+          "original_allocation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Original Allocation Id"
+          },
+          "listing_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Listing Id"
+          },
+          "farmer_name": {
+            "type": "string",
+            "title": "Farmer Name"
+          },
+          "crop_name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name En"
+          },
+          "crop_name_te": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name Te"
+          },
+          "crop_name_hi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name Hi"
+          },
+          "crop_name_ta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name Ta"
+          },
+          "affected_quantity_grams": {
+            "type": "integer",
+            "title": "Affected Quantity Grams"
+          },
+          "recovery_trigger": {
+            "type": "string",
+            "title": "Recovery Trigger"
+          },
+          "remaining_collection_deadline_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Remaining Collection Deadline At"
+          },
+          "standby_buyers_count": {
+            "type": "integer",
+            "title": "Standby Buyers Count"
+          },
+          "recovery_allocation_runs_count": {
+            "type": "integer",
+            "title": "Recovery Allocation Runs Count"
+          },
+          "farmer_approval_status": {
+            "type": "string",
+            "title": "Farmer Approval Status"
+          },
+          "buyer_confirmation_status": {
+            "type": "string",
+            "title": "Buyer Confirmation Status"
+          },
+          "recovered_quantity_grams": {
+            "type": "integer",
+            "title": "Recovered Quantity Grams"
+          },
+          "remaining_unallocated_grams": {
+            "type": "integer",
+            "title": "Remaining Unallocated Grams"
+          },
+          "final_outcome": {
+            "type": "string",
+            "title": "Final Outcome"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "original_order_id",
+          "original_allocation_id",
+          "listing_id",
+          "farmer_name",
+          "affected_quantity_grams",
+          "recovery_trigger",
+          "remaining_collection_deadline_at",
+          "standby_buyers_count",
+          "recovery_allocation_runs_count",
+          "farmer_approval_status",
+          "buyer_confirmation_status",
+          "recovered_quantity_grams",
+          "remaining_unallocated_grams",
+          "final_outcome",
+          "created_at"
+        ],
+        "title": "AdminRecoverySummary"
       },
       "AdminUserSummary": {
         "properties": {
@@ -2775,6 +5601,34 @@
             ],
             "title": "Approved At"
           },
+          "is_rejected": {
+            "type": "boolean",
+            "title": "Is Rejected",
+            "default": false
+          },
+          "rejected_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejected At"
+          },
+          "rejection_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejection Reason"
+          },
           "explanations": {
             "items": {
               "type": "string"
@@ -2833,6 +5687,23 @@
           "RESCUE_FIRST"
         ],
         "title": "AllocationStrategy"
+      },
+      "ApproveAllocationRequest": {
+        "properties": {
+          "consent_confirmed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consent Confirmed"
+          }
+        },
+        "type": "object",
+        "title": "ApproveAllocationRequest"
       },
       "AssistedActionAuditItem": {
         "properties": {
@@ -2901,7 +5772,9 @@
             "type": "string",
             "enum": [
               "te",
-              "en"
+              "en",
+              "hi",
+              "ta"
             ],
             "title": "Preferred Language",
             "default": "te"
@@ -3054,6 +5927,73 @@
             "type": "string",
             "format": "uuid",
             "title": "Listing Id"
+          },
+          "crop_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Id"
+          },
+          "crop_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Code"
+          },
+          "crop_name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name En"
+          },
+          "crop_name_te": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name Te"
+          },
+          "crop_name_hi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name Hi"
+          },
+          "crop_name_ta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name Ta"
           },
           "status": {
             "$ref": "#/components/schemas/AuctionStatus"
@@ -3210,6 +6150,28 @@
             ],
             "title": "Actor User Id"
           },
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
+          "actor_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Role"
+          },
           "acting_as_farmer_id": {
             "anyOf": [
               {
@@ -3221,6 +6183,17 @@
               }
             ],
             "title": "Acting As Farmer Id"
+          },
+          "farmer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Farmer Name"
           },
           "action": {
             "type": "string",
@@ -3356,6 +6329,573 @@
         ],
         "title": "BidRevisionPublicResponse"
       },
+      "Body_upload_produce_photo_api_v1_listings_photos_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_produce_photo_api_v1_listings_photos_post"
+      },
+      "BuyerBidSummaryResponse": {
+        "properties": {
+          "auction_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Auction Id"
+          },
+          "listing_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Listing Id"
+          },
+          "crop_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Code"
+          },
+          "crop_name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name En"
+          },
+          "crop_name_te": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name Te"
+          },
+          "crop_name_hi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name Hi"
+          },
+          "crop_name_ta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name Ta"
+          },
+          "approx_location_label": {
+            "type": "string",
+            "title": "Approx Location Label"
+          },
+          "auction_status": {
+            "$ref": "#/components/schemas/AuctionStatus"
+          },
+          "auction_ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Auction Ends At"
+          },
+          "spoilage_deadline_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Spoilage Deadline At"
+          },
+          "available_quantity_grams": {
+            "type": "integer",
+            "title": "Available Quantity Grams"
+          },
+          "current_reserve_paise_per_kg": {
+            "type": "integer",
+            "title": "Current Reserve Paise Per Kg"
+          },
+          "latest_bid": {
+            "$ref": "#/components/schemas/BidRevisionPublicResponse"
+          },
+          "revisions": {
+            "items": {
+              "$ref": "#/components/schemas/BidRevisionPublicResponse"
+            },
+            "type": "array",
+            "title": "Revisions"
+          },
+          "is_eligible_for_reserve": {
+            "type": "boolean",
+            "title": "Is Eligible For Reserve"
+          },
+          "allocation_outcome": {
+            "type": "string",
+            "title": "Allocation Outcome"
+          },
+          "order_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Id"
+          },
+          "order_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Status"
+          },
+          "allocated_quantity_grams": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allocated Quantity Grams"
+          }
+        },
+        "type": "object",
+        "required": [
+          "auction_id",
+          "listing_id",
+          "approx_location_label",
+          "auction_status",
+          "auction_ends_at",
+          "spoilage_deadline_at",
+          "available_quantity_grams",
+          "current_reserve_paise_per_kg",
+          "latest_bid",
+          "revisions",
+          "is_eligible_for_reserve",
+          "allocation_outcome"
+        ],
+        "title": "BuyerBidSummaryResponse"
+      },
+      "BuyerReliabilitySummaryResponse": {
+        "properties": {
+          "buyer_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Buyer Id"
+          },
+          "reliability_score": {
+            "type": "integer",
+            "title": "Reliability Score"
+          },
+          "completed_orders": {
+            "type": "integer",
+            "title": "Completed Orders"
+          },
+          "cancelled_orders": {
+            "type": "integer",
+            "title": "Cancelled Orders"
+          },
+          "has_sufficient_history": {
+            "type": "boolean",
+            "title": "Has Sufficient History"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/ReliabilityEventItem"
+            },
+            "type": "array",
+            "title": "Events"
+          }
+        },
+        "type": "object",
+        "required": [
+          "buyer_id",
+          "reliability_score",
+          "completed_orders",
+          "cancelled_orders",
+          "has_sufficient_history",
+          "events"
+        ],
+        "title": "BuyerReliabilitySummaryResponse"
+      },
+      "BuyerSelfProfileResponse": {
+        "properties": {
+          "buyer_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Buyer Id"
+          },
+          "full_name": {
+            "type": "string",
+            "title": "Full Name"
+          },
+          "preferred_language": {
+            "type": "string",
+            "title": "Preferred Language"
+          },
+          "phone_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Number"
+          },
+          "business_name": {
+            "type": "string",
+            "title": "Business Name"
+          },
+          "buyer_type": {
+            "type": "string",
+            "title": "Buyer Type"
+          },
+          "district": {
+            "type": "string",
+            "title": "District"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "gstin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gstin"
+          },
+          "verification_status": {
+            "type": "string",
+            "title": "Verification Status"
+          },
+          "is_restricted": {
+            "type": "boolean",
+            "title": "Is Restricted"
+          },
+          "reliability_score": {
+            "type": "integer",
+            "title": "Reliability Score"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          }
+        },
+        "type": "object",
+        "required": [
+          "buyer_id",
+          "full_name",
+          "preferred_language",
+          "phone_number",
+          "business_name",
+          "buyer_type",
+          "district",
+          "state",
+          "verification_status",
+          "is_restricted",
+          "reliability_score",
+          "is_active"
+        ],
+        "title": "BuyerSelfProfileResponse"
+      },
+      "BuyerSelfProfileUpdateRequest": {
+        "properties": {
+          "full_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 150,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Name"
+          },
+          "preferred_language": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "te",
+                  "en",
+                  "hi",
+                  "ta"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Language"
+          },
+          "business_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 180,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Name"
+          },
+          "buyer_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyer Type"
+          },
+          "district": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "District"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "gstin": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gstin"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "BuyerSelfProfileUpdateRequest"
+      },
+      "CancelOrderRequest": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason"
+          },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 4
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "CancelOrderRequest"
+      },
+      "CollectOrderRequest": {
+        "properties": {
+          "collected_quantity_grams": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Collected Quantity Grams"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 4
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "collected_quantity_grams"
+        ],
+        "title": "CollectOrderRequest"
+      },
+      "ConfirmOrderRequest": {
+        "properties": {
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 4
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key"
+          }
+        },
+        "type": "object",
+        "title": "ConfirmOrderRequest"
+      },
+      "CreateCropRequest": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9_]+$",
+            "title": "Code"
+          },
+          "name_en": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Name En"
+          },
+          "name_te": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name Te"
+          },
+          "name_hi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Hi"
+          },
+          "name_ta": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Ta"
+          },
+          "unit_label_en": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Unit Label En",
+            "default": "kg"
+          },
+          "unit_label_te": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Unit Label Te",
+            "default": "\u0c15\u0c3f\u0c32\u0c4b"
+          },
+          "default_shelf_life_hours": {
+            "type": "integer",
+            "maximum": 720.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Default Shelf Life Hours",
+            "default": 48
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "name_en",
+          "name_te"
+        ],
+        "title": "CreateCropRequest"
+      },
       "CreateListingRequest": {
         "properties": {
           "farmer_id": {
@@ -3463,11 +7003,7 @@
           },
           "transport_responsibility": {
             "type": "string",
-            "enum": [
-              "BUYER_PICKUP",
-              "FARMER_DELIVERY",
-              "SHARED"
-            ],
+            "const": "BUYER_PICKUP",
             "title": "Transport Responsibility",
             "default": "BUYER_PICKUP"
           },
@@ -3545,6 +7081,28 @@
             "type": "string",
             "title": "Name Te"
           },
+          "name_hi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Hi"
+          },
+          "name_ta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Ta"
+          },
           "unit_label_en": {
             "type": "string",
             "title": "Unit Label En"
@@ -3556,6 +7114,11 @@
           "default_shelf_life_hours": {
             "type": "integer",
             "title": "Default Shelf Life Hours"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active",
+            "default": true
           }
         },
         "type": "object",
@@ -3636,6 +7199,30 @@
         ],
         "title": "DailyImpactPoint"
       },
+      "DeactivateAccountRequest": {
+        "properties": {
+          "pin": {
+            "type": "string",
+            "pattern": "^\\d{4,6}$",
+            "title": "Pin"
+          },
+          "consent_confirmed": {
+            "type": "boolean",
+            "title": "Consent Confirmed",
+            "default": true
+          },
+          "anonymize_personal_data": {
+            "type": "boolean",
+            "title": "Anonymize Personal Data",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "pin"
+        ],
+        "title": "DeactivateAccountRequest"
+      },
       "DemoAuctionActionRequest": {
         "properties": {
           "auction_id": {
@@ -3649,6 +7236,81 @@
           "auction_id"
         ],
         "title": "DemoAuctionActionRequest"
+      },
+      "DisputeCase": {
+        "properties": {
+          "_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "order_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Order Id"
+          },
+          "raised_by_user_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Raised By User Id"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "default": "OPEN"
+          },
+          "resolution_notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolution Notes"
+          },
+          "resolved_by_admin_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved By Admin Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "resolved_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "order_id",
+          "raised_by_user_id",
+          "reason"
+        ],
+        "title": "DisputeCase"
       },
       "DisputeCaseSummary": {
         "properties": {
@@ -3727,6 +7389,21 @@
         ],
         "title": "DisputeCaseSummary"
       },
+      "DisputeOrderRequest": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 5,
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "DisputeOrderRequest"
+      },
       "DtmfInputRequest": {
         "properties": {
           "digits": {
@@ -3765,6 +7442,61 @@
             "type": "string",
             "format": "uuid",
             "title": "Crop Id"
+          },
+          "crop_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Code"
+          },
+          "crop_name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name En"
+          },
+          "crop_name_te": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name Te"
+          },
+          "crop_name_hi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name Hi"
+          },
+          "crop_name_ta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name Ta"
           },
           "status": {
             "$ref": "#/components/schemas/ListingStatus"
@@ -4031,6 +7763,185 @@
           "exact_pickup_address"
         ],
         "title": "FarmerPrivateProfileResponse"
+      },
+      "FarmerSelfProfileResponse": {
+        "properties": {
+          "farmer_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Farmer Id"
+          },
+          "full_name": {
+            "type": "string",
+            "title": "Full Name"
+          },
+          "phone_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Number"
+          },
+          "village": {
+            "type": "string",
+            "title": "Village"
+          },
+          "mandal": {
+            "type": "string",
+            "title": "Mandal"
+          },
+          "district": {
+            "type": "string",
+            "title": "District"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "exact_pickup_address": {
+            "type": "string",
+            "title": "Exact Pickup Address"
+          },
+          "preferred_language": {
+            "type": "string",
+            "title": "Preferred Language"
+          },
+          "location_consent_given": {
+            "type": "boolean",
+            "title": "Location Consent Given"
+          }
+        },
+        "type": "object",
+        "required": [
+          "farmer_id",
+          "full_name",
+          "phone_number",
+          "village",
+          "mandal",
+          "district",
+          "state",
+          "exact_pickup_address",
+          "preferred_language",
+          "location_consent_given"
+        ],
+        "title": "FarmerSelfProfileResponse"
+      },
+      "FarmerSelfProfileUpdateRequest": {
+        "properties": {
+          "full_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 150,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Name"
+          },
+          "preferred_language": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "te",
+                  "en",
+                  "hi",
+                  "ta"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Language"
+          },
+          "village": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Village"
+          },
+          "mandal": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mandal"
+          },
+          "district": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "District"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "exact_pickup_address": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exact Pickup Address"
+          },
+          "location_consent_given": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location Consent Given"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "FarmerSelfProfileUpdateRequest"
       },
       "HTTPValidationError": {
         "properties": {
@@ -4933,6 +8844,266 @@
         ],
         "title": "OperatorPermissionSummary"
       },
+      "OrderStatus": {
+        "type": "string",
+        "enum": [
+          "PENDING_CONFIRMATION",
+          "CONFIRMED",
+          "IN_TRANSIT",
+          "COLLECTED",
+          "CANCELLED_BY_BUYER",
+          "RECOVERED",
+          "EXPIRED"
+        ],
+        "title": "OrderStatus"
+      },
+      "OrderSummaryResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "allocation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Allocation Id"
+          },
+          "listing_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Listing Id"
+          },
+          "crop_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Code"
+          },
+          "crop_name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name En"
+          },
+          "crop_name_te": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name Te"
+          },
+          "crop_name_hi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name Hi"
+          },
+          "crop_name_ta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name Ta"
+          },
+          "farmer_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Farmer Id"
+          },
+          "buyer_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Buyer Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrderStatus"
+          },
+          "quantity_grams": {
+            "type": "integer",
+            "title": "Quantity Grams"
+          },
+          "unit_price_paise_per_kg": {
+            "type": "integer",
+            "title": "Unit Price Paise Per Kg"
+          },
+          "total_amount_paise": {
+            "type": "integer",
+            "title": "Total Amount Paise"
+          },
+          "transport_cost_paise": {
+            "type": "integer",
+            "title": "Transport Cost Paise"
+          },
+          "pickup_deadline_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Pickup Deadline At"
+          },
+          "collected_quantity_grams": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collected Quantity Grams"
+          },
+          "payment_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Method"
+          },
+          "payment_status": {
+            "type": "string",
+            "title": "Payment Status",
+            "default": "UNREPORTED"
+          },
+          "payment_reported_paise": {
+            "type": "integer",
+            "title": "Payment Reported Paise",
+            "default": 0
+          },
+          "payment_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Reference"
+          },
+          "payment_acknowledged_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Acknowledged At"
+          },
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At"
+          },
+          "cancelled_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled At"
+          },
+          "cancellation_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancellation Reason"
+          },
+          "recovered_from_order_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recovered From Order Id"
+          },
+          "is_simulated": {
+            "type": "boolean",
+            "title": "Is Simulated"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "allocation_id",
+          "listing_id",
+          "farmer_id",
+          "buyer_id",
+          "status",
+          "quantity_grams",
+          "unit_price_paise_per_kg",
+          "total_amount_paise",
+          "transport_cost_paise",
+          "pickup_deadline_at",
+          "is_simulated",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "OrderSummaryResponse"
+      },
       "OtpRequestPayload": {
         "properties": {
           "phone_number": {
@@ -5060,6 +9231,54 @@
         ],
         "title": "OtpVerifyResponse"
       },
+      "PaymentAckRequest": {
+        "properties": {
+          "payment_method": {
+            "type": "string",
+            "enum": [
+              "CASH",
+              "UPI",
+              "OTHER"
+            ],
+            "title": "Payment Method"
+          },
+          "amount_paise": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Amount Paise"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "payment_method",
+          "amount_paise"
+        ],
+        "title": "PaymentAckRequest"
+      },
       "PinLoginRequest": {
         "properties": {
           "phone_number": {
@@ -5080,6 +9299,33 @@
           "pin"
         ],
         "title": "PinLoginRequest"
+      },
+      "PinResetRequest": {
+        "properties": {
+          "phone_number": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 10,
+            "title": "Phone Number"
+          },
+          "otp": {
+            "type": "string",
+            "pattern": "^\\d{6}$",
+            "title": "Otp"
+          },
+          "new_pin": {
+            "type": "string",
+            "pattern": "^\\d{4,6}$",
+            "title": "New Pin"
+          }
+        },
+        "type": "object",
+        "required": [
+          "phone_number",
+          "otp",
+          "new_pin"
+        ],
+        "title": "PinResetRequest"
       },
       "PlaceBidRequest": {
         "properties": {
@@ -5105,11 +9351,7 @@
           },
           "transport_responsibility": {
             "type": "string",
-            "enum": [
-              "BUYER_PICKUP",
-              "FARMER_DELIVERY",
-              "SHARED"
-            ],
+            "const": "BUYER_PICKUP",
             "title": "Transport Responsibility",
             "default": "BUYER_PICKUP"
           },
@@ -5153,6 +9395,61 @@
             "type": "string",
             "format": "uuid",
             "title": "Crop Id"
+          },
+          "crop_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Code"
+          },
+          "crop_name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name En"
+          },
+          "crop_name_te": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name Te"
+          },
+          "crop_name_hi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name Hi"
+          },
+          "crop_name_ta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crop Name Ta"
           },
           "status": {
             "$ref": "#/components/schemas/ListingStatus"
@@ -5243,6 +9540,35 @@
         "title": "PublicListingResponse",
         "description": "Public listing view exposing only approximate location (never farmer PII)."
       },
+      "PushSubscriptionRequest": {
+        "properties": {
+          "endpoint": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 10,
+            "title": "Endpoint"
+          },
+          "p256dh": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 10,
+            "title": "P256Dh"
+          },
+          "auth": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 8,
+            "title": "Auth"
+          }
+        },
+        "type": "object",
+        "required": [
+          "endpoint",
+          "p256dh",
+          "auth"
+        ],
+        "title": "PushSubscriptionRequest"
+      },
       "ReadinessResponse": {
         "properties": {
           "status": {
@@ -5329,7 +9655,9 @@
             "type": "string",
             "enum": [
               "te",
-              "en"
+              "en",
+              "hi",
+              "ta"
             ],
             "title": "Preferred Language",
             "default": "te"
@@ -5417,6 +9745,83 @@
           "otp"
         ],
         "title": "RegisterRequest"
+      },
+      "RejectAllocationRequest": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "consent_confirmed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consent Confirmed"
+          }
+        },
+        "type": "object",
+        "title": "RejectAllocationRequest"
+      },
+      "ReliabilityEventItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "order_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Id"
+          },
+          "event_type": {
+            "type": "string",
+            "title": "Event Type"
+          },
+          "score_delta": {
+            "type": "integer",
+            "title": "Score Delta"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "order_id",
+          "event_type",
+          "score_delta",
+          "reason",
+          "created_at"
+        ],
+        "title": "ReliabilityEventItem"
       },
       "ResolveDisputeRequest": {
         "properties": {
@@ -5678,11 +10083,7 @@
           },
           "transport_responsibility": {
             "type": "string",
-            "enum": [
-              "BUYER_PICKUP",
-              "FARMER_DELIVERY",
-              "SHARED"
-            ],
+            "const": "BUYER_PICKUP",
             "title": "Transport Responsibility",
             "default": "BUYER_PICKUP"
           },
@@ -5742,11 +10143,7 @@
           },
           "transport_responsibility": {
             "type": "string",
-            "enum": [
-              "BUYER_PICKUP",
-              "FARMER_DELIVERY",
-              "SHARED"
-            ],
+            "const": "BUYER_PICKUP",
             "title": "Transport Responsibility"
           },
           "farmer_paid_cost_paise": {
@@ -5795,6 +10192,112 @@
         ],
         "title": "TransportQuoteResponse"
       },
+      "UpdateCropRequest": {
+        "properties": {
+          "name_en": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name En"
+          },
+          "name_te": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Te"
+          },
+          "name_hi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Hi"
+          },
+          "name_ta": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Ta"
+          },
+          "unit_label_en": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Label En"
+          },
+          "unit_label_te": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Label Te"
+          },
+          "default_shelf_life_hours": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 720.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Shelf Life Hours"
+          },
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          }
+        },
+        "type": "object",
+        "title": "UpdateCropRequest"
+      },
       "UpdateListingRequest": {
         "properties": {
           "floor_price_paise_per_kg": {
@@ -5818,6 +10321,17 @@
                 "type": "null"
               }
             ]
+          },
+          "consent_confirmed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consent Confirmed"
           }
         },
         "type": "object",

@@ -24,7 +24,7 @@ import { getLocalizedCropName } from "@/lib/crop";
 import { ApiError, type OrderStatus, type OrderSummaryResponse } from "@/services/api";
 
 interface OrdersPanelProps {
-  role: "FARMER" | "BUYER";
+  role: "FARMER" | "BUYER" | "OPERATOR";
   filterStatuses?: OrderStatus[];
   title?: string;
 }
@@ -216,8 +216,8 @@ export function OrdersPanel({ role, filterStatuses, title }: OrdersPanelProps) {
                     </div>
                   )}
 
-                {/* Farmer Collection Action */}
-                {role === "FARMER" &&
+                {/* Farmer / Operator Collection Action */}
+                {(role === "FARMER" || role === "OPERATOR") &&
                   ["CONFIRMED", "RECOVERED", "IN_TRANSIT"].includes(order.status) && (
                     <div className="flex flex-wrap items-center gap-2 pt-1">
                       <Input
@@ -303,7 +303,7 @@ export function OrdersPanel({ role, filterStatuses, title }: OrdersPanelProps) {
                         )
                       }
                     >
-                      {role === "FARMER"
+                      {role === "FARMER" || role === "OPERATOR"
                         ? t("orders.ackPaymentFarmerBtn", "Acknowledge Payment")
                         : t("orders.reportPaymentBuyerBtn", "Report Payment")}
                     </Button>

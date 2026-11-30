@@ -13,6 +13,15 @@ class RunAllocationRequest(BaseModel):
     time_limit_seconds: float = Field(default=2.0, gt=0.01, le=30.0)
 
 
+class ApproveAllocationRequest(BaseModel):
+    consent_confirmed: bool | None = None
+
+
+class RejectAllocationRequest(BaseModel):
+    reason: str | None = Field(default=None, max_length=300)
+    consent_confirmed: bool | None = None
+
+
 class AllocationItemResponse(BaseModel):
     id: uuid.UUID
     buyer_id: uuid.UUID
@@ -35,6 +44,9 @@ class AllocationRunResponse(BaseModel):
     execution_time_ms: int
     is_approved: bool
     approved_at: datetime | None
+    is_rejected: bool = False
+    rejected_at: datetime | None = None
+    rejection_reason: str | None = None
     explanations: list[str]
     allocations: list[AllocationItemResponse]
     created_at: datetime

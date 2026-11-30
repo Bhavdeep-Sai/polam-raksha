@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile, status
@@ -11,30 +11,38 @@ from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.db import collections
 from app.db.mongo import get_db
-from app.modules.auctions.models import Auction
-from app.modules.auth.dependencies import authorize_farmer_access, get_current_user
+from app.modules.auctions.models import Auction, AuctionStatus
+from app.modules.auth.dependencies import (
+    authorize_farmer_access,
+    get_current_user,
+    require_roles,
+)
 from app.modules.listings.deadline_policy import compute_deadline_schedule
 from app.modules.listings.models import CropCatalog, ListingStatus, ProduceListing
 from app.modules.listings.schemas import (
+    CreateCropRequest,
     CreateListingRequest,
     CropCatalogItem,
     FarmerListingDetailResponse,
     PublicListingResponse,
     SchedulePreviewRequest,
     SchedulePreviewResponse,
+    UpdateCropRequest,
     UpdateListingRequest,
 )
 from app.modules.listings.service import (
     cancel_uncommitted_inventory,
+    create_crop,
     create_produce_listing,
     list_active_crops,
     load_crops_by_ids,
     to_farmer_listing_detail,
     to_public_listing,
+    update_crop,
     update_produce_listing,
 )
 from app.modules.listings.storage import get_photo_storage
-from app.modules.users.models import User
+from app.modules.users.models import User, UserRole
 from app.shared.time import utc_now
 
 crops_router = APIRouter(prefix="/crops", tags=["crops"])
@@ -48,8 +56,81 @@ router = APIRouter(prefix="/listings", tags=["listings"])
 )
 async def get_crop_catalog(
     db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
+    include_inactive: Annotated[bool, Query()] = False,
 ) -> list[CropCatalogItem]:
-    return await list_active_crops(db)
+    return await list_active_crops(db, include_inactive=include_inactive)
+
+
+@crops_router.post(
+    "",
+    response_model=CropCatalogItem,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a new crop in the catalog (admin only)",
+)
+async def admin_create_crop(
+    payload: CreateCropRequest,
+    request: Request,
+    admin: Annotated[User, Depends(require_roles(UserRole.ADMIN))],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
+) -> CropCatalogItem:
+    ip = request.client.host if request.client else None
+    return await create_crop(db, admin=admin, payload=payload, ip_address=ip)
+
+
+@crops_router.patch(
+    "/{crop_id}",
+    response_model=CropCatalogItem,
+    summary="Update or activate/deactivate a crop (admin only)",
+)
+async def admin_update_crop(
+    crop_id: uuid.UUID,
+    payload: UpdateCropRequest,
+    request: Request,
+    admin: Annotated[User, Depends(require_roles(UserRole.ADMIN))],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
+) -> CropCatalogItem:
+    ip = request.client.host if request.client else None
+    return await update_crop(
+        db, admin=admin, crop_id=crop_id, payload=payload, ip_address=ip
+    )
+
+
+def _ensure_utc(dt: datetime) -> datetime:
+    return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
+
+
+async def _expire_overdue_uncommitted(
+    db: AsyncDatabase[dict[str, Any]],
+    listings: list[ProduceListing],
+    auctions_by_listing: dict[uuid.UUID, Auction] | None = None,
+) -> None:
+    """Persist EXPIRED status for active uncommitted listings whose spoilage deadline passed."""
+    now = utc_now()
+    for item in listings:
+        if (
+            item.status == ListingStatus.ACTIVE
+            and item.reserved_quantity_grams == 0
+            and item.collected_quantity_grams == 0
+            and _ensure_utc(item.spoilage_deadline_at) <= now
+        ):
+            item.status = ListingStatus.EXPIRED
+            item.updated_at = now
+            await db[collections.PRODUCE_LISTINGS].update_one(
+                {"_id": str(item.id), "status": ListingStatus.ACTIVE.value},
+                {"$set": {"status": ListingStatus.EXPIRED.value, "updated_at": now}},
+            )
+            if auctions_by_listing is not None:
+                auction = auctions_by_listing.get(item.id)
+                if auction is not None and auction.status in {
+                    AuctionStatus.OPEN,
+                    AuctionStatus.SCHEDULED,
+                    AuctionStatus.CLOSING,
+                }:
+                    auction.status = AuctionStatus.CLOSED
+                    await db[collections.AUCTIONS].update_one(
+                        {"_id": str(auction.id)},
+                        {"$set": {"status": AuctionStatus.CLOSED.value, "updated_at": now}},
+                    )
 
 
 @router.get(
@@ -60,13 +141,15 @@ async def get_crop_catalog(
 async def list_public_listings(
     db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
 ) -> list[PublicListingResponse]:
+    now = utc_now()
     docs = await (
         db[collections.PRODUCE_LISTINGS]
         .find(
             {
                 "status": {
                     "$in": [ListingStatus.ACTIVE.value, ListingStatus.PARTIALLY_ALLOCATED.value]
-                }
+                },
+                "spoilage_deadline_at": {"$gt": now},
             }
         )
         .sort("spoilage_deadline_at", ASCENDING)
@@ -118,6 +201,7 @@ async def list_my_listings(
         for doc in auction_docs
         if (a := Auction.from_mongo(doc)) is not None
     }
+    await _expire_overdue_uncommitted(db, listings, auctions_by_listing)
     crops_by_id = await load_crops_by_ids(db, [item.crop_id for item in listings])
     return [
         to_farmer_listing_detail(

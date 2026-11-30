@@ -270,3 +270,25 @@ async def acknowledge_notification(
     updated = Notification.from_mongo(updated_doc)
     assert updated is not None
     return updated
+
+
+async def acknowledge_all_notifications(
+    db: AsyncDatabase[dict[str, Any]],
+    *,
+    user_id: uuid.UUID,
+) -> int:
+    now = utc_now()
+    result = await db[collections.NOTIFICATIONS].update_many(
+        {
+            "user_id": str(user_id),
+            "status": {"$ne": NotificationStatus.ACKNOWLEDGED.value},
+        },
+        {
+            "$set": {
+                "status": NotificationStatus.ACKNOWLEDGED.value,
+                "is_read": True,
+                "acknowledged_at": now,
+            }
+        },
+    )
+    return int(result.modified_count)

@@ -18,6 +18,7 @@ from app.modules.auctions.models import Auction, AuctionStatus, BidRevision
 from app.modules.auctions.schemas import (
     AuctionDetailResponse,
     BidRevisionPublicResponse,
+    BuyerBidSummaryResponse,
     PlaceBidRequest,
 )
 from app.modules.auth.service import record_audit_event
@@ -78,7 +79,10 @@ async def _build_auction_detail(
         .to_list(length=500)
     )
     active_bids = [
-        b for doc in active_docs if (b := BidRevision.from_mongo(doc)) is not None
+        b
+        for doc in active_docs
+        if (b := BidRevision.from_mongo(doc)) is not None
+        and b.bid_price_paise_per_kg >= listing.floor_price_paise_per_kg
     ]
 
     my_revisions: list[BidRevision] = []
@@ -172,12 +176,23 @@ async def list_open_auctions(
     db: AsyncDatabase[dict[str, Any]],
     *,
     current_user: User | None = None,
+    crop_code: str | None = None,
+    q: str | None = None,
+    max_price_paise: int | None = None,
+    min_qty_grams: int | None = None,
+    status_filter: str | None = None,
+    limit: int = 100,
+    offset: int = 0,
 ) -> list[AuctionDetailResponse]:
+    allowed_statuses = [AuctionStatus.OPEN.value, AuctionStatus.CLOSING.value]
+    if status_filter and status_filter.upper() in {s.value for s in AuctionStatus}:
+        allowed_statuses = [status_filter.upper()]
+
     auction_docs = await (
         db[collections.AUCTIONS]
-        .find({"status": {"$in": [AuctionStatus.OPEN.value, AuctionStatus.CLOSING.value]}})
+        .find({"status": {"$in": allowed_statuses}})
         .sort("ends_at", ASCENDING)
-        .to_list(length=200)
+        .to_list(length=500)
     )
     auctions = [a for doc in auction_docs if (a := Auction.from_mongo(doc)) is not None]
     if not auctions:
@@ -195,20 +210,183 @@ async def list_open_auctions(
         db, [item.crop_id for item in listings_by_id.values()]
     )
 
-    results: list[AuctionDetailResponse] = []
+    q_norm = q.strip().lower() if q else ""
+    crop_norm = crop_code.strip().upper() if crop_code else ""
+    matched: list[tuple[Auction, ProduceListing, CropCatalog | None]] = []
     for auction in auctions:
         listing = listings_by_id.get(str(auction.listing_id))
-        if listing is not None:
-            results.append(
-                await _build_auction_detail(
-                    db,
-                    auction=auction,
-                    listing=listing,
-                    current_user_id=current_user.id if current_user else None,
-                    crop=crops_by_id.get(str(listing.crop_id)),
+        if listing is None:
+            continue
+        crop = crops_by_id.get(str(listing.crop_id))
+        if crop_norm and (crop is None or crop.code.upper() != crop_norm):
+            continue
+        if max_price_paise is not None and auction.min_bid_paise_per_kg > max_price_paise:
+            continue
+        if min_qty_grams is not None and listing.available_quantity_grams < min_qty_grams:
+            continue
+        if q_norm:
+            haystack = " ".join(
+                filter(
+                    None,
+                    [
+                        listing.approx_location_label,
+                        crop.code if crop else None,
+                        crop.name_en if crop else None,
+                        crop.name_te if crop else None,
+                        crop.name_hi if crop else None,
+                        crop.name_ta if crop else None,
+                    ],
                 )
+            ).lower()
+            if q_norm not in haystack:
+                continue
+        matched.append((auction, listing, crop))
+
+    sliced = matched[offset : offset + limit]
+    results: list[AuctionDetailResponse] = []
+    for auction, listing, crop in sliced:
+        results.append(
+            await _build_auction_detail(
+                db,
+                auction=auction,
+                listing=listing,
+                current_user_id=current_user.id if current_user else None,
+                crop=crop,
             )
+        )
     return results
+
+
+async def list_buyer_bids(
+    db: AsyncDatabase[dict[str, Any]], *, buyer: User
+) -> list[BuyerBidSummaryResponse]:
+    """Return authenticated buyer's own bid revisions, eligibility, and allocation outcomes."""
+    bid_docs = await (
+        db[collections.BID_REVISIONS]
+        .find({"buyer_id": str(buyer.id)})
+        .sort([("created_at", DESCENDING), ("revision_number", DESCENDING)])
+        .to_list(length=500)
+    )
+    bids = [b for d in bid_docs if (b := BidRevision.from_mongo(d)) is not None]
+    if not bids:
+        return []
+
+    by_auction: dict[uuid.UUID, list[BidRevision]] = {}
+    for b in bids:
+        by_auction.setdefault(b.auction_id, []).append(b)
+
+    auction_ids = [str(aid) for aid in by_auction]
+    auction_docs = await db[collections.AUCTIONS].find(
+        {"_id": {"$in": auction_ids}}
+    ).to_list(length=len(auction_ids))
+    auctions_by_id = {
+        a.id: a for d in auction_docs if (a := Auction.from_mongo(d)) is not None
+    }
+
+    listing_ids = [str(a.listing_id) for a in auctions_by_id.values()]
+    listing_docs = await db[collections.PRODUCE_LISTINGS].find(
+        {"_id": {"$in": listing_ids}}
+    ).to_list(length=len(listing_ids))
+    listings_by_id = {
+        item.id: item
+        for d in listing_docs
+        if (item := ProduceListing.from_mongo(d)) is not None
+    }
+    crops_by_id = await load_crops_by_ids(
+        db, [item.crop_id for item in listings_by_id.values()]
+    )
+
+    run_docs = await (
+        db[collections.ALLOCATION_RUNS]
+        .find({"auction_id": {"$in": auction_ids}})
+        .sort("created_at", DESCENDING)
+        .to_list(length=500)
+    )
+    latest_run_by_auction: dict[str, dict[str, Any]] = {}
+    for rd in run_docs:
+        run_aid = str(rd.get("auction_id"))
+        if run_aid not in latest_run_by_auction:
+            latest_run_by_auction[run_aid] = rd
+
+    run_ids = [str(rd["_id"]) for rd in latest_run_by_auction.values()]
+    alloc_docs = (
+        await db[collections.ALLOCATIONS]
+        .find({"allocation_run_id": {"$in": run_ids}, "buyer_id": str(buyer.id)})
+        .to_list(length=200)
+        if run_ids
+        else []
+    )
+    alloc_by_run = {str(a["allocation_run_id"]): a for a in alloc_docs}
+
+    order_docs = await db[collections.ORDERS].find(
+        {"buyer_id": str(buyer.id), "listing_id": {"$in": listing_ids}}
+    ).sort("created_at", DESCENDING).to_list(length=200)
+    order_by_listing: dict[str, dict[str, Any]] = {}
+    for od in order_docs:
+        lid = str(od.get("listing_id"))
+        if lid not in order_by_listing:
+            order_by_listing[lid] = od
+
+    summaries: list[BuyerBidSummaryResponse] = []
+    for aid, revs in by_auction.items():
+        auction = auctions_by_id.get(aid)
+        if auction is None:
+            continue
+        listing = listings_by_id.get(auction.listing_id)
+        if listing is None:
+            continue
+        crop = crops_by_id.get(str(listing.crop_id))
+        revs_sorted = sorted(revs, key=lambda r: r.revision_number, reverse=True)
+        latest = revs_sorted[0]
+        is_eligible = (
+            latest.bid_price_paise_per_kg >= listing.floor_price_paise_per_kg
+            and _ensure_utc(latest.estimated_collection_at)
+            <= _ensure_utc(listing.spoilage_deadline_at)
+        )
+        run_doc = latest_run_by_auction.get(str(aid))
+        alloc_doc = alloc_by_run.get(str(run_doc["_id"])) if run_doc else None
+        order_doc = order_by_listing.get(str(listing.id))
+
+        outcome = "PENDING_AUCTION"
+        if order_doc is not None:
+            outcome = str(order_doc.get("status", "APPROVED"))
+        elif run_doc is not None:
+            if run_doc.get("is_rejected"):
+                outcome = "REJECTED"
+            elif run_doc.get("is_approved"):
+                outcome = "APPROVED" if alloc_doc else "NOT_SELECTED"
+            elif alloc_doc is not None:
+                outcome = "ALLOCATED_PENDING_APPROVAL"
+            else:
+                outcome = "NOT_SELECTED"
+
+        summaries.append(
+            BuyerBidSummaryResponse(
+                auction_id=auction.id,
+                listing_id=listing.id,
+                crop_code=crop.code if crop else None,
+                crop_name_en=crop.name_en if crop else None,
+                crop_name_te=crop.name_te if crop else None,
+                crop_name_hi=crop.name_hi if crop else None,
+                crop_name_ta=crop.name_ta if crop else None,
+                approx_location_label=listing.approx_location_label,
+                auction_status=auction.status,
+                auction_ends_at=_ensure_utc(auction.ends_at),
+                spoilage_deadline_at=_ensure_utc(listing.spoilage_deadline_at),
+                available_quantity_grams=listing.available_quantity_grams,
+                current_reserve_paise_per_kg=listing.floor_price_paise_per_kg,
+                latest_bid=_to_public_bid(latest, current_user_id=buyer.id),
+                revisions=[_to_public_bid(r, current_user_id=buyer.id) for r in revs_sorted],
+                is_eligible_for_reserve=is_eligible,
+                allocation_outcome=outcome,
+                order_id=uuid.UUID(str(order_doc["_id"])) if order_doc else None,
+                order_status=str(order_doc["status"]) if order_doc else None,
+                allocated_quantity_grams=(
+                    int(alloc_doc["allocated_quantity_grams"]) if alloc_doc else None
+                ),
+            )
+        )
+    return summaries
 
 
 async def place_or_revise_bid(

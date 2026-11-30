@@ -25,6 +25,7 @@ export type BidFormValues = z.infer<typeof bidSchema>;
 
 interface BidFormProps {
   minBidPaisePerKg: number;
+  maxAvailableGrams?: number;
   disabled?: boolean;
   onSubmitBid: (payload: {
     bidPricePaisePerKg: number;
@@ -36,18 +37,39 @@ interface BidFormProps {
   }) => void;
 }
 
-export function BidForm({ minBidPaisePerKg, disabled = false, onSubmitBid }: BidFormProps) {
+export function BidForm({
+  minBidPaisePerKg,
+  maxAvailableGrams,
+  disabled = false,
+  onSubmitBid,
+}: BidFormProps) {
   const { t } = useTranslation();
+  const maxAvailableKg =
+    maxAvailableGrams && maxAvailableGrams > 0
+      ? Math.floor(maxAvailableGrams / 1000)
+      : undefined;
+  const defaultRequestedKg = maxAvailableKg ? Math.min(50, maxAvailableKg) : 50;
+  const defaultMinAcceptableKg = maxAvailableKg
+    ? Math.min(25, Math.max(1, Math.floor(defaultRequestedKg / 2)))
+    : 25;
+
+  const schemaWithMax = maxAvailableKg
+    ? bidSchema.refine((val) => val.requestedKg <= maxAvailableKg, {
+        path: ["requestedKg"],
+        message: `Requested quantity cannot exceed available inventory (${maxAvailableKg} kg)`,
+      })
+    : bidSchema;
+
   const {
     register,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<BidFormValues>({
-    resolver: zodResolver(bidSchema),
+    resolver: zodResolver(schemaWithMax),
     defaultValues: {
       bidPriceRupeesPerKg: Math.ceil(minBidPaisePerKg / 100),
-      requestedKg: 50,
-      minAcceptableKg: 25,
+      requestedKg: defaultRequestedKg,
+      minAcceptableKg: defaultMinAcceptableKg,
       collectionHoursFromNow: 3,
       standbyHoursFromNow: 6,
       estimatedTransportRupees: 0,
@@ -87,6 +109,7 @@ export function BidForm({ minBidPaisePerKg, disabled = false, onSubmitBid }: Bid
         <AccessibleFormField
           id="bid-requested-kg"
           label={t("auction.requestedQtyLabel")}
+          hint={maxAvailableKg ? `Max available: ${maxAvailableKg} kg` : undefined}
           error={errors.requestedKg?.message}
           required
         >
@@ -95,6 +118,7 @@ export function BidForm({ minBidPaisePerKg, disabled = false, onSubmitBid }: Bid
             type="number"
             step="1"
             min="1"
+            max={maxAvailableKg}
             disabled={disabled}
             {...register("requestedKg")}
           />
@@ -111,6 +135,7 @@ export function BidForm({ minBidPaisePerKg, disabled = false, onSubmitBid }: Bid
             type="number"
             step="1"
             min="1"
+            max={maxAvailableKg}
             disabled={disabled}
             {...register("minAcceptableKg")}
           />

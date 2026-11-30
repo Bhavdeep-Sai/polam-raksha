@@ -17,13 +17,17 @@ from app.modules.auth.service import record_audit_event
 from app.modules.listings.deadline_policy import compute_deadline_schedule
 from app.modules.listings.models import CropCatalog, ListingStatus, ProduceListing
 from app.modules.listings.schemas import (
+    CreateCropRequest,
     CreateListingRequest,
     CropCatalogItem,
     FarmerListingDetailResponse,
     PublicListingResponse,
     QuantityUnit,
+    UpdateCropRequest,
     UpdateListingRequest,
 )
+from app.modules.logistics.geocoding import resolve_location_coordinates
+from app.modules.system.models import TransactionalOutboxEvent
 from app.modules.users.models import User, UserRole
 from app.shared.time import utc_now
 from app.workers.jobs import enqueue_job
@@ -181,10 +185,28 @@ def to_farmer_listing_detail(
     )
 
 
-async def list_active_crops(db: AsyncDatabase[dict[str, Any]]) -> list[CropCatalogItem]:
+def _to_crop_item(row: CropCatalog) -> CropCatalogItem:
+    return CropCatalogItem(
+        id=row.id,
+        code=row.code,
+        name_en=row.name_en,
+        name_te=row.name_te,
+        name_hi=row.name_hi,
+        name_ta=row.name_ta,
+        unit_label_en=row.unit_label_en,
+        unit_label_te=row.unit_label_te,
+        default_shelf_life_hours=row.default_shelf_life_hours,
+        is_active=row.is_active,
+    )
+
+
+async def list_active_crops(
+    db: AsyncDatabase[dict[str, Any]], *, include_inactive: bool = False
+) -> list[CropCatalogItem]:
+    query: dict[str, Any] = {} if include_inactive else {"is_active": True}
     docs = await (
         db[collections.CROP_CATALOG]
-        .find({"is_active": True})
+        .find(query)
         .sort("name_en", ASCENDING)
         .to_list(length=200)
     )
@@ -192,20 +214,96 @@ async def list_active_crops(db: AsyncDatabase[dict[str, Any]]) -> list[CropCatal
     for doc in docs:
         row = CropCatalog.from_mongo(doc)
         if row is not None:
-            items.append(
-                CropCatalogItem(
-                    id=row.id,
-                    code=row.code,
-                    name_en=row.name_en,
-                    name_te=row.name_te,
-                    name_hi=row.name_hi,
-                    name_ta=row.name_ta,
-                    unit_label_en=row.unit_label_en,
-                    unit_label_te=row.unit_label_te,
-                    default_shelf_life_hours=row.default_shelf_life_hours,
-                )
-            )
+            items.append(_to_crop_item(row))
     return items
+
+
+async def create_crop(
+    db: AsyncDatabase[dict[str, Any]],
+    *,
+    admin: User,
+    payload: CreateCropRequest,
+    ip_address: str | None = None,
+) -> CropCatalogItem:
+    normalized_code = payload.code.strip().upper()
+    existing = await db[collections.CROP_CATALOG].find_one(
+        {"code": {"$regex": f"^{normalized_code}$", "$options": "i"}}
+    )
+    if existing is not None:
+        raise AppError(
+            code="duplicate_crop_code",
+            message=f"Crop code '{normalized_code}' already exists",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+    crop = CropCatalog(
+        code=normalized_code,
+        name_en=payload.name_en.strip(),
+        name_te=payload.name_te.strip(),
+        name_hi=payload.name_hi.strip() if payload.name_hi else None,
+        name_ta=payload.name_ta.strip() if payload.name_ta else None,
+        unit_label_en=payload.unit_label_en.strip(),
+        unit_label_te=payload.unit_label_te.strip(),
+        default_shelf_life_hours=payload.default_shelf_life_hours,
+        is_active=True,
+    )
+    await db[collections.CROP_CATALOG].insert_one(crop.to_mongo())
+    await record_audit_event(
+        db,
+        actor_user_id=admin.id,
+        action="CROP_CREATED",
+        resource_type="crop",
+        resource_id=str(crop.id),
+        metadata={"code": crop.code, "name_en": crop.name_en},
+        ip_address=ip_address,
+    )
+    return _to_crop_item(crop)
+
+
+async def update_crop(
+    db: AsyncDatabase[dict[str, Any]],
+    *,
+    admin: User,
+    crop_id: uuid.UUID,
+    payload: UpdateCropRequest,
+    ip_address: str | None = None,
+) -> CropCatalogItem:
+    doc = await db[collections.CROP_CATALOG].find_one({"_id": str(crop_id)})
+    crop = CropCatalog.from_mongo(doc)
+    if crop is None:
+        raise AppError(
+            code="crop_not_found",
+            message="Crop not found",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+    updates: dict[str, Any] = {}
+    for field in ("name_en", "name_te", "name_hi", "name_ta", "unit_label_en", "unit_label_te"):
+        val = getattr(payload, field)
+        if val is not None:
+            updates[field] = val.strip() if val.strip() else None
+    if payload.default_shelf_life_hours is not None:
+        updates["default_shelf_life_hours"] = payload.default_shelf_life_hours
+    if payload.is_active is not None:
+        updates["is_active"] = payload.is_active
+
+    if updates:
+        await db[collections.CROP_CATALOG].update_one(
+            {"_id": str(crop.id)},
+            {"$set": updates},
+        )
+        updated_doc = await db[collections.CROP_CATALOG].find_one({"_id": str(crop.id)})
+        updated = CropCatalog.from_mongo(updated_doc)
+        assert updated is not None
+        crop = updated
+        await record_audit_event(
+            db,
+            actor_user_id=admin.id,
+            action="CROP_UPDATED",
+            resource_type="crop",
+            resource_id=str(crop.id),
+            metadata={"code": crop.code, "updated_fields": sorted(updates.keys())},
+            ip_address=ip_address,
+        )
+    return _to_crop_item(crop)
 
 
 async def create_produce_listing(
@@ -269,6 +367,17 @@ async def create_produce_listing(
             status_code=status.HTTP_404_NOT_FOUND,
         )
 
+    resolved_lat = payload.approx_latitude
+    resolved_lon = payload.approx_longitude
+    if resolved_lat is None or resolved_lon is None:
+        inferred_lat, inferred_lon = await resolve_location_coordinates(
+            payload.approx_location_label
+        )
+        if resolved_lat is None:
+            resolved_lat = inferred_lat
+        if resolved_lon is None:
+            resolved_lon = inferred_lon
+
     async def _txn(session: AsyncClientSession) -> tuple[ProduceListing, Auction]:
         listing = ProduceListing(
             farmer_id=farmer.id,
@@ -283,8 +392,8 @@ async def create_produce_listing(
             harvested_at=harvested_at,
             spoilage_deadline_at=schedule.collection_deadline_at,
             approx_location_label=payload.approx_location_label,
-            approx_latitude=payload.approx_latitude,
-            approx_longitude=payload.approx_longitude,
+            approx_latitude=resolved_lat,
+            approx_longitude=resolved_lon,
             exact_pickup_address=payload.exact_pickup_address,
             quality_grade=payload.quality_grade,
             photo_urls_json=payload.photo_urls,
@@ -350,75 +459,143 @@ async def update_produce_listing(
     current_user: User,
     ip_address: str | None = None,
 ) -> FarmerListingDetailResponse:
-    listing_doc = await db[collections.PRODUCE_LISTINGS].find_one({"_id": str(listing_id)})
-    listing = ProduceListing.from_mongo(listing_doc)
-    if listing is None:
-        raise AppError(
-            code="listing_not_found",
-            message="Produce listing not found",
-            status_code=status.HTTP_404_NOT_FOUND,
+    async def _txn(session: AsyncClientSession) -> tuple[ProduceListing, Auction | None]:
+        listing_doc = await db[collections.PRODUCE_LISTINGS].find_one(
+            {"_id": str(listing_id)}, session=session
+        )
+        listing = ProduceListing.from_mongo(listing_doc)
+        if listing is None:
+            raise AppError(
+                code="listing_not_found",
+                message="Produce listing not found",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+
+        await authorize_farmer_access(farmer_id=listing.farmer_id, current_user=current_user, db=db)
+        if current_user.role == UserRole.OPERATOR and payload.consent_confirmed is False:
+            raise AppError(
+                code="farmer_consent_required",
+                message="Explicit farmer consent is required for operator listing updates",
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            )
+
+        auction_doc = await db[collections.AUCTIONS].find_one(
+            {"listing_id": str(listing.id)}, session=session
+        )
+        auction = Auction.from_mongo(auction_doc)
+        has_committed_inventory = (
+            listing.reserved_quantity_grams > 0 or listing.collected_quantity_grams > 0
         )
 
-    await authorize_farmer_access(farmer_id=listing.farmer_id, current_user=current_user, db=db)
+        set_fields: dict[str, Any] = {}
+        old_floor = listing.floor_price_paise_per_kg
+        if payload.floor_price_paise_per_kg is not None:
+            if has_committed_inventory:
+                raise AppError(
+                    code="committed_inventory_locked",
+                    message="Agreed floor price cannot be modified once inventory is committed",
+                    status_code=status.HTTP_409_CONFLICT,
+                )
+            if listing.status != ListingStatus.ACTIVE:
+                raise AppError(
+                    code="listing_not_editable",
+                    message="Reserve price can only be updated while listing is active",
+                    status_code=status.HTTP_409_CONFLICT,
+                )
+            if auction is not None and auction.status not in {
+                AuctionStatus.OPEN,
+                AuctionStatus.SCHEDULED,
+            }:
+                raise AppError(
+                    code="auction_closed_for_price_edit",
+                    message="Reserve price cannot be changed after auction has closed or cancelled",
+                    status_code=status.HTTP_409_CONFLICT,
+                )
+            set_fields["floor_price_paise_per_kg"] = payload.floor_price_paise_per_kg
 
-    has_committed_inventory = (
-        listing.reserved_quantity_grams > 0 or listing.collected_quantity_grams > 0
-    )
+        if payload.status is not None and payload.status != listing.status:
+            allowed = ALLOWED_LISTING_TRANSITIONS.get(listing.status, set())
+            if payload.status not in allowed:
+                raise AppError(
+                    code="invalid_listing_transition",
+                    message=(
+                        f"Transition from {listing.status.value} to {payload.status.value} "
+                        "is not allowed"
+                    ),
+                    status_code=status.HTTP_409_CONFLICT,
+                )
+            if payload.status == ListingStatus.CANCELLED and has_committed_inventory:
+                raise AppError(
+                    code="committed_inventory_locked",
+                    message=(
+                        "Cannot cancel entire listing while committed inventory exists; "
+                        "cancel uncommitted quantity instead"
+                    ),
+                    status_code=status.HTTP_409_CONFLICT,
+                )
+            set_fields["status"] = payload.status.value
 
-    set_fields: dict[str, Any] = {}
-    if payload.floor_price_paise_per_kg is not None:
-        if has_committed_inventory:
-            raise AppError(
-                code="committed_inventory_locked",
-                message="Agreed floor price cannot be modified once inventory is committed",
-                status_code=status.HTTP_409_CONFLICT,
+        if set_fields:
+            updated_doc = await atomic_update_with_version(
+                db[collections.PRODUCE_LISTINGS],
+                doc_id=listing.id,
+                expected_version=listing.version,
+                set_fields=set_fields,
+                session=session,
             )
-        set_fields["floor_price_paise_per_kg"] = payload.floor_price_paise_per_kg
+            updated_listing = ProduceListing.from_mongo(updated_doc)
+            assert updated_listing is not None
+            listing = updated_listing
 
-    if payload.status is not None and payload.status != listing.status:
-        allowed = ALLOWED_LISTING_TRANSITIONS.get(listing.status, set())
-        if payload.status not in allowed:
-            raise AppError(
-                code="invalid_listing_transition",
-                message=(
-                    f"Transition from {listing.status.value} to {payload.status.value} "
-                    "is not allowed"
+            if payload.floor_price_paise_per_kg is not None and auction is not None:
+                updated_auction_doc = await atomic_update_with_version(
+                    db[collections.AUCTIONS],
+                    doc_id=auction.id,
+                    expected_version=auction.version,
+                    set_fields={"min_bid_paise_per_kg": payload.floor_price_paise_per_kg},
+                    session=session,
+                )
+                updated_auction = Auction.from_mongo(updated_auction_doc)
+                assert updated_auction is not None
+                auction = updated_auction
+                outbox = TransactionalOutboxEvent(
+                    aggregate_type="auction",
+                    aggregate_id=auction.id,
+                    event_type="AUCTION_UPDATED",
+                    payload_json={
+                        "auction_id": str(auction.id),
+                        "min_bid_paise_per_kg": payload.floor_price_paise_per_kg,
+                        "entity_version": auction.version,
+                    },
+                )
+                await db[collections.TRANSACTIONAL_OUTBOX_EVENTS].insert_one(
+                    outbox.to_mongo(), session=session
+                )
+
+        await record_audit_event(
+            db,
+            actor_user_id=current_user.id,
+            acting_as_farmer_id=(
+                listing.farmer_id if current_user.role == UserRole.OPERATOR else None
+            ),
+            action="LISTING_UPDATED",
+            resource_type="produce_listing",
+            resource_id=str(listing.id),
+            metadata={
+                "old_floor_price_paise_per_kg": old_floor,
+                "new_floor_price_paise_per_kg": listing.floor_price_paise_per_kg,
+                "consent_evidence": (
+                    "OPERATOR_RECORDED_ASSISTED_CONSENT"
+                    if current_user.role == UserRole.OPERATOR
+                    else "FARMER_SELF_AUTHENTICATED"
                 ),
-                status_code=status.HTTP_409_CONFLICT,
-            )
-        if payload.status == ListingStatus.CANCELLED and has_committed_inventory:
-            raise AppError(
-                code="committed_inventory_locked",
-                message=(
-                    "Cannot cancel entire listing while committed inventory exists; "
-                    "cancel uncommitted quantity instead"
-                ),
-                status_code=status.HTTP_409_CONFLICT,
-            )
-        set_fields["status"] = payload.status.value
-
-    if set_fields:
-        updated_doc = await atomic_update_with_version(
-            db[collections.PRODUCE_LISTINGS],
-            doc_id=listing.id,
-            expected_version=listing.version,
-            set_fields=set_fields,
+            },
+            ip_address=ip_address,
+            session=session,
         )
-        updated_listing = ProduceListing.from_mongo(updated_doc)
-        assert updated_listing is not None
-        listing = updated_listing
+        return listing, auction
 
-    await record_audit_event(
-        db,
-        actor_user_id=current_user.id,
-        acting_as_farmer_id=listing.farmer_id if current_user.role == UserRole.OPERATOR else None,
-        action="LISTING_UPDATED",
-        resource_type="produce_listing",
-        resource_id=str(listing.id),
-        ip_address=ip_address,
-    )
-    auction_doc = await db[collections.AUCTIONS].find_one({"listing_id": str(listing.id)})
-    auction = Auction.from_mongo(auction_doc)
+    listing, auction = await run_in_transaction(db, _txn)
     crops = await load_crops_by_ids(db, [listing.crop_id])
     return to_farmer_listing_detail(listing, auction, crops.get(str(listing.crop_id)))
 
@@ -493,7 +670,14 @@ async def cancel_uncommitted_inventory(
             action="LISTING_UNCOMMITTED_CANCELLED",
             resource_type="produce_listing",
             resource_id=str(fresh.id),
-            metadata={"cancelled_available_grams": cancelled_grams},
+            metadata={
+                "cancelled_available_grams": cancelled_grams,
+                "consent_evidence": (
+                    "OPERATOR_RECORDED_ASSISTED_CONSENT"
+                    if current_user.role == UserRole.OPERATOR
+                    else "FARMER_SELF_AUTHENTICATED"
+                ),
+            },
             ip_address=ip_address,
             session=session,
         )

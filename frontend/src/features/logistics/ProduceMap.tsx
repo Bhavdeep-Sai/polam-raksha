@@ -7,22 +7,31 @@ import { useTranslation } from "react-i18next";
 
 import { CurrencyDisplay } from "@/components/common/CurrencyDisplay";
 import { DataTable } from "@/components/common/DataTable";
+import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { LoadingSkeleton } from "@/components/common/LoadingSkeleton";
 import { QuantityDisplay } from "@/components/common/QuantityDisplay";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useMapPointsQuery } from "@/hooks/queries";
+import { getLocalizedCropName } from "@/lib/crop";
 import type { MapPointResponse } from "@/services/api";
 
-export function ProduceMap() {
-  const { t } = useTranslation();
+interface ProduceMapProps {
+  allowedListingIds?: Set<string>;
+}
+
+export function ProduceMap({ allowedListingIds }: ProduceMapProps = {}) {
+  const { t, i18n } = useTranslation();
   const pointsQuery = useMapPointsQuery();
   const isOnline = typeof navigator !== "undefined" ? navigator.onLine : true;
   const [viewMode, setViewMode] = useState<"map" | "list">(isOnline ? "map" : "list");
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const points = pointsQuery.data ?? [];
+  const rawPoints = pointsQuery.data ?? [];
+  const points = allowedListingIds
+    ? rawPoints.filter((pt) => allowedListingIds.has(pt.listing_id))
+    : rawPoints;
 
   useEffect(() => {
     if (viewMode !== "map" || !containerRef.current || points.length === 0) return;
@@ -36,22 +45,42 @@ export function ProduceMap() {
       maxZoom: 18,
     }).addTo(map);
 
+    const bounds = L.latLngBounds([]);
     for (const pt of points) {
+      const cropName = getLocalizedCropName(
+        {
+          crop_name_en: pt.crop_name_en ?? "Produce",
+          crop_name_te: pt.crop_name_te ?? null,
+          crop_name_hi: pt.crop_name_hi ?? null,
+          crop_name_ta: pt.crop_name_ta ?? null,
+        },
+        i18n.language,
+      );
+      const qtyKg = Math.round(pt.available_quantity_grams / 1000);
+      const floorRupees = Math.round(pt.floor_price_paise_per_kg / 100);
+      const locationText =
+        pt.is_exact && pt.exact_pickup_address ? pt.exact_pickup_address : pt.label;
+
       L.circleMarker([pt.latitude, pt.longitude], {
         radius: pt.is_exact ? 9 : 12,
         color: pt.is_exact ? "#205438" : "#548C55",
-        fillOpacity: 0.5,
+        fillOpacity: 0.55,
       })
         .bindPopup(
-          `<strong>${pt.label}</strong><br/>${pt.is_exact && pt.exact_pickup_address ? pt.exact_pickup_address : "Approximate location"}`,
+          `<strong>${cropName}</strong><br/>${locationText}<br/>${qtyKg} kg • ₹${floorRupees}/kg`,
         )
         .addTo(map);
+      bounds.extend([pt.latitude, pt.longitude]);
+    }
+
+    if (points.length > 1 && bounds.isValid()) {
+      map.fitBounds(bounds, { padding: [36, 36], maxZoom: 12 });
     }
 
     return () => {
       map.remove();
     };
-  }, [viewMode, points]);
+  }, [viewMode, points, i18n.language]);
 
   if (pointsQuery.isPending) return <LoadingSkeleton rows={2} />;
   if (pointsQuery.isError) {
@@ -88,23 +117,40 @@ export function ProduceMap() {
         </Button>
       </div>
 
-      {viewMode === "map" && isOnline && points.length > 0 ? (
-        <div
-          ref={containerRef}
-          className="h-72 w-full rounded-lg border border-brand-border"
-          aria-label="Produce locations map"
-        />
+      {viewMode === "map" && isOnline ? (
+        points.length > 0 ? (
+          <div
+            ref={containerRef}
+            className="h-52 w-full rounded-lg border border-brand-border sm:h-72"
+            aria-label="Produce locations map"
+          />
+        ) : (
+          <EmptyState title={t("common.noRecords")} />
+        )
       ) : (
         <DataTable<MapPointResponse>
           columns={[
-            { key: "label", header: "Location", render: (row) => row.label },
             {
-              key: "precision",
-              header: "Precision",
+              key: "crop",
+              header: "Product",
+              render: (row) =>
+                getLocalizedCropName(
+                  {
+                    crop_name_en: row.crop_name_en ?? "Produce",
+                    crop_name_te: row.crop_name_te ?? null,
+                    crop_name_hi: row.crop_name_hi ?? null,
+                    crop_name_ta: row.crop_name_ta ?? null,
+                  },
+                  i18n.language,
+                ),
+            },
+            {
+              key: "label",
+              header: "Location",
               render: (row) =>
                 row.is_exact && row.exact_pickup_address
-                  ? `Confirmed Pickup: ${row.exact_pickup_address}`
-                  : "Approximate Area",
+                  ? row.exact_pickup_address
+                  : row.label,
             },
             {
               key: "qty",

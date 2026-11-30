@@ -56,6 +56,9 @@ def _to_run_response(
         execution_time_ms=run.execution_time_ms,
         is_approved=run.is_approved,
         approved_at=run.approved_at,
+        is_rejected=run.is_rejected,
+        rejected_at=run.rejected_at,
+        rejection_reason=run.rejection_reason,
         explanations=list(run.explanations_json),
         allocations=[
             AllocationItemResponse(
@@ -84,6 +87,12 @@ async def _commit_allocation_in_tx(
     ip_address: str | None = None,
 ) -> AllocationRun:
     """Revalidate listing inventory and atomically reserve allocated quantities + create Orders."""
+    if run.is_rejected:
+        raise AppError(
+            code="allocation_already_rejected",
+            message="Rejected allocation run cannot be approved",
+            status_code=status.HTTP_409_CONFLICT,
+        )
     if run.is_approved:
         raise AppError(
             code="allocation_already_approved",
@@ -240,7 +249,10 @@ async def run_allocation_for_auction(
         {"auction_id": str(auction.id), "is_active": True}
     ).to_list(length=500)
     active_bids = [
-        b for doc in active_bid_docs if (b := BidRevision.from_mongo(doc)) is not None
+        b
+        for doc in active_bid_docs
+        if (b := BidRevision.from_mongo(doc)) is not None
+        and b.bid_price_paise_per_kg >= listing.floor_price_paise_per_kg
     ]
 
     buyer_ids = [str(b.buyer_id) for b in active_bids]
@@ -369,13 +381,178 @@ async def run_allocation_for_auction(
     return _to_run_response(run, alloc_rows)
 
 
+async def reject_allocation_run(
+    db: AsyncDatabase[dict[str, Any]],
+    *,
+    run_id: uuid.UUID,
+    current_user: User,
+    reason: str | None = None,
+    consent_confirmed: bool | None = None,
+    ip_address: str | None = None,
+) -> AllocationRunResponse:
+    """Reject a pending SOLVED allocation proposal while preserving inventory and history."""
+    if current_user.role == UserRole.OPERATOR and not consent_confirmed:
+        raise AppError(
+            code="farmer_consent_required",
+            message="Explicit farmer consent is required before operator proposal rejection",
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        )
+
+    async def _txn(session: AsyncClientSession) -> tuple[AllocationRun, list[Allocation]]:
+        run_doc = await db[collections.ALLOCATION_RUNS].find_one(
+            {"_id": str(run_id)}, session=session
+        )
+        run = AllocationRun.from_mongo(run_doc)
+        if run is None:
+            raise AppError(
+                code="allocation_run_not_found",
+                message="Allocation run not found",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+
+        auction_doc = await db[collections.AUCTIONS].find_one(
+            {"_id": str(run.auction_id)}, session=session
+        )
+        auction = Auction.from_mongo(auction_doc)
+        if auction is None:
+            raise AppError(
+                code="auction_not_found",
+                message="Auction not found",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+
+        listing_doc = await db[collections.PRODUCE_LISTINGS].find_one(
+            {"_id": str(auction.listing_id)}, session=session
+        )
+        listing = ProduceListing.from_mongo(listing_doc)
+        if listing is None:
+            raise AppError(
+                code="listing_not_found",
+                message="Produce listing not found",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+
+        await authorize_farmer_access(
+            farmer_id=listing.farmer_id, current_user=current_user, db=db
+        )
+
+        alloc_docs = await db[collections.ALLOCATIONS].find(
+            {"allocation_run_id": str(run.id)}, session=session
+        ).to_list(length=500)
+        alloc_rows = [
+            a for doc in alloc_docs if (a := Allocation.from_mongo(doc)) is not None
+        ]
+
+        if run.is_rejected:
+            return run, alloc_rows
+
+        if run.is_approved:
+            raise AppError(
+                code="allocation_already_approved",
+                message="Approved allocation run cannot be rejected",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        if run.status != AllocationRunStatus.SOLVED:
+            raise AppError(
+                code="invalid_allocation_state",
+                message="Only solved pending allocation proposals can be rejected",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+
+        newer_run = await db[collections.ALLOCATION_RUNS].find_one(
+            {"auction_id": str(run.auction_id), "created_at": {"$gt": run.created_at}},
+            {"_id": 1},
+            session=session,
+        )
+        if newer_run is not None:
+            raise AppError(
+                code="stale_allocation_run",
+                message="Cannot reject a stale allocation revision; review the latest proposal",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+
+        now = utc_now()
+        if (
+            _ensure_utc(listing.spoilage_deadline_at) <= now
+            and listing.reserved_quantity_grams == 0
+            and listing.collected_quantity_grams == 0
+            and listing.status == ListingStatus.ACTIVE
+        ):
+            await atomic_update_with_version(
+                db[collections.PRODUCE_LISTINGS],
+                doc_id=listing.id,
+                expected_version=listing.version,
+                set_fields={"status": ListingStatus.EXPIRED.value},
+                session=session,
+            )
+
+        clean_reason = reason.strip() if reason else None
+        await db[collections.ALLOCATION_RUNS].update_one(
+            {"_id": str(run.id), "is_approved": False, "is_rejected": {"$ne": True}},
+            {
+                "$set": {
+                    "is_rejected": True,
+                    "rejected_at": now,
+                    "rejection_reason": clean_reason,
+                }
+            },
+            session=session,
+        )
+        run.is_rejected = True
+        run.rejected_at = now
+        run.rejection_reason = clean_reason
+
+        outbox = TransactionalOutboxEvent(
+            aggregate_type="auction",
+            aggregate_id=auction.id,
+            event_type="ALLOCATION_REJECTED",
+            payload_json={
+                "auction_id": str(auction.id),
+                "allocation_run_id": str(run.id),
+                "entity_version": auction.version,
+            },
+        )
+        await db[collections.TRANSACTIONAL_OUTBOX_EVENTS].insert_one(
+            outbox.to_mongo(), session=session
+        )
+        await record_audit_event(
+            db,
+            actor_user_id=current_user.id,
+            acting_as_farmer_id=(
+                listing.farmer_id if current_user.role == UserRole.OPERATOR else None
+            ),
+            action="ALLOCATION_REJECTED",
+            resource_type="allocation_run",
+            resource_id=str(run.id),
+            metadata={
+                "reason": clean_reason,
+                "consent_confirmed": bool(consent_confirmed)
+                if current_user.role == UserRole.OPERATOR
+                else True,
+            },
+            ip_address=ip_address,
+            session=session,
+        )
+        return run, alloc_rows
+
+    run, alloc_rows = await run_in_transaction(db, _txn)
+    return _to_run_response(run, alloc_rows)
+
+
 async def approve_allocation_run(
     db: AsyncDatabase[dict[str, Any]],
     *,
     run_id: uuid.UUID,
     current_user: User,
+    consent_confirmed: bool | None = None,
     ip_address: str | None = None,
 ) -> AllocationRunResponse:
+    if current_user.role == UserRole.OPERATOR and consent_confirmed is False:
+        raise AppError(
+            code="farmer_consent_required",
+            message="Explicit farmer consent is required before operator approval",
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        )
     async def _txn(session: AsyncClientSession) -> tuple[AllocationRun, list[Allocation]]:
         run_doc = await db[collections.ALLOCATION_RUNS].find_one(
             {"_id": str(run_id)}, session=session

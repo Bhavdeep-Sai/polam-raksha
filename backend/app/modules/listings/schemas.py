@@ -23,6 +23,29 @@ class CropCatalogItem(BaseModel):
     unit_label_en: str
     unit_label_te: str
     default_shelf_life_hours: int
+    is_active: bool = True
+
+
+class CreateCropRequest(BaseModel):
+    code: str = Field(min_length=2, max_length=32, pattern=r"^[A-Za-z0-9_]+$")
+    name_en: str = Field(min_length=2, max_length=80)
+    name_te: str = Field(min_length=1, max_length=80)
+    name_hi: str | None = Field(default=None, max_length=80)
+    name_ta: str | None = Field(default=None, max_length=80)
+    unit_label_en: str = Field(default="kg", min_length=1, max_length=20)
+    unit_label_te: str = Field(default="కిలో", min_length=1, max_length=20)
+    default_shelf_life_hours: int = Field(default=48, gt=0, le=720)
+
+
+class UpdateCropRequest(BaseModel):
+    name_en: str | None = Field(default=None, min_length=2, max_length=80)
+    name_te: str | None = Field(default=None, min_length=1, max_length=80)
+    name_hi: str | None = Field(default=None, max_length=80)
+    name_ta: str | None = Field(default=None, max_length=80)
+    unit_label_en: str | None = Field(default=None, min_length=1, max_length=20)
+    unit_label_te: str | None = Field(default=None, min_length=1, max_length=20)
+    default_shelf_life_hours: int | None = Field(default=None, gt=0, le=720)
+    is_active: bool | None = None
 
 
 class PublicListingResponse(BaseModel):
@@ -102,6 +125,7 @@ class CreateListingRequest(BaseModel):
 class UpdateListingRequest(BaseModel):
     floor_price_paise_per_kg: int | None = Field(default=None, gt=0)
     status: ListingStatus | None = None
+    consent_confirmed: bool | None = None
 
 
 class SchedulePreviewRequest(BaseModel):

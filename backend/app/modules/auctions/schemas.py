@@ -74,6 +74,30 @@ class AuctionDetailResponse(BaseModel):
     my_bid_revisions: list[BidRevisionPublicResponse]
 
 
+class BuyerBidSummaryResponse(BaseModel):
+    auction_id: uuid.UUID
+    listing_id: uuid.UUID
+    crop_code: str | None = None
+    crop_name_en: str | None = None
+    crop_name_te: str | None = None
+    crop_name_hi: str | None = None
+    crop_name_ta: str | None = None
+    approx_location_label: str
+    auction_status: AuctionStatus
+    auction_ends_at: datetime
+    spoilage_deadline_at: datetime
+    available_quantity_grams: int
+    current_reserve_paise_per_kg: int
+    latest_bid: BidRevisionPublicResponse
+    revisions: list[BidRevisionPublicResponse]
+    is_eligible_for_reserve: bool
+    # PENDING_AUCTION | ALLOCATED_PENDING_APPROVAL | REJECTED | APPROVED | NOT_SELECTED
+    allocation_outcome: str
+    order_id: uuid.UUID | None = None
+    order_status: str | None = None
+    allocated_quantity_grams: int | None = None
+
+
 class AuctionEventEnvelope(BaseModel):
     event_id: uuid.UUID
     event_type: str

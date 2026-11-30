@@ -9,7 +9,6 @@ import { LoginPage } from "@/features/auth/LoginPage";
 import { ProtectedRoute } from "@/features/auth/ProtectedRoute";
 import { RegisterPage } from "@/features/auth/RegisterPage";
 import { LandingPage } from "@/features/public/LandingPage";
-import { SystemStatusPage } from "@/features/system/SystemStatusPage";
 
 const FarmerDashboard = lazy(() =>
   import("@/features/farmers/FarmerDashboard").then((m) => ({ default: m.FarmerDashboard })),
@@ -46,7 +45,14 @@ export function AppRoutes() {
           <Route path="/" element={<LandingPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
-          <Route path="/system" element={<SystemStatusPage />} />
+          <Route
+            path="/system"
+            element={
+              <ProtectedRoute allowedRoles={["ADMIN"]}>
+                <Navigate to="/admin/system" replace />
+              </ProtectedRoute>
+            }
+          />
           <Route path="/ivr" element={<IvrSimulatorPage />} />
 
           <Route

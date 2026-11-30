@@ -164,6 +164,15 @@ async def list_my_orders(
         query: dict[str, Any] = {}
     elif current_user.role == UserRole.BUYER:
         query = {"buyer_id": str(current_user.id)}
+    elif current_user.role == UserRole.OPERATOR:
+        rel_docs = await db[collections.ASSISTED_ACCESS_RELATIONSHIPS].find(
+            {"operator_id": str(current_user.id), "is_active": True},
+            {"farmer_id": 1},
+        ).to_list(length=500)
+        assigned_ids = [str(r["farmer_id"]) for r in rel_docs if r.get("farmer_id")]
+        if not assigned_ids:
+            return []
+        query = {"farmer_id": {"$in": assigned_ids}}
     else:
         query = {"farmer_id": str(current_user.id)}
 

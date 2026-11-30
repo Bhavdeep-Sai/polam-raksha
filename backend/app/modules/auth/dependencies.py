@@ -101,6 +101,7 @@ async def authorize_farmer_access(
                 "operator_id": str(current_user.id),
                 "farmer_id": str(farmer_id),
                 "is_active": True,
+                "revoked_at": None,
             }
         )
         if assignment is None:

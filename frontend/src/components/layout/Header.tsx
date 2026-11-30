@@ -1,36 +1,98 @@
-import { LogOut, Sprout } from "lucide-react";
+import { Bell, LogOut, Sprout } from "lucide-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 
 import { LanguageSwitcher } from "@/components/layout/LanguageSwitcher";
 import { Button } from "@/components/ui/button";
 import { getDefaultRouteForRole, useAuth } from "@/features/auth/AuthContext";
+import { NotificationCenter } from "@/features/notifications/NotificationCenter";
+import { useMyNotificationsQuery } from "@/hooks/queries";
+
+function HeaderNotificationsButton() {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const notificationsQuery = useMyNotificationsQuery();
+  const unreadCount = (notificationsQuery.data ?? []).filter(
+    (n) => !n.is_read && n.status !== "ACKNOWLEDGED",
+  ).length;
+
+  return (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        aria-label={t("notifications.title", "Notifications & Alerts")}
+        onClick={() => setOpen(true)}
+        className="relative"
+      >
+        <Bell className="h-4 w-4" aria-hidden="true" />
+        {unreadCount > 0 ? (
+          <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-primary px-1 text-[11px] font-bold text-white">
+            {unreadCount}
+          </span>
+        ) : null}
+      </Button>
+
+      {open ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={t("notifications.title", "Notifications & Alerts")}
+          className="fixed inset-0 z-50 flex items-start justify-end bg-black/40 p-4"
+        >
+          <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-xl border border-brand-border bg-white p-4 shadow-xl">
+            <div className="mb-3 flex justify-end">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setOpen(false)}
+              >
+                {t("common.close", "Close")}
+              </Button>
+            </div>
+            <NotificationCenter />
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
+}
 
 export function Header() {
   const { t } = useTranslation();
   const { user, isAuthenticated, logout } = useAuth();
   const navigate = useNavigate();
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const handleLogout = async () => {
-    await logout();
-    navigate("/");
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
+    try {
+      await logout();
+    } finally {
+      setIsLoggingOut(false);
+      navigate("/", { replace: true });
+    }
   };
 
   return (
     <header className="sticky top-0 z-30 border-b border-brand-border bg-brand-surface">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+      <div className="mx-auto flex max-w-7xl items-start justify-between gap-2 px-3 py-2.5 sm:items-center sm:gap-3 sm:px-4 sm:py-3">
         <Link
           to={user ? getDefaultRouteForRole(user.role) : "/"}
-          className="flex items-center gap-3 rounded-lg focus-visible:outline-none"
+          className="flex items-center gap-2.5 rounded-lg focus-visible:outline-none sm:gap-3"
         >
           <div
             aria-hidden="true"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-brand-primary text-white"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-primary text-white sm:h-11 sm:w-11"
           >
-            <Sprout className="h-6 w-6" />
+            <Sprout className="h-5 w-5 sm:h-6 sm:w-6" />
           </div>
           <div className="min-w-0">
-            <span className="block truncate text-lg font-bold tracking-tight text-brand-ink">
+            <span className="block truncate text-base font-bold tracking-tight text-brand-ink sm:text-lg">
               {t("appName")}
             </span>
             <span className="hidden text-xs font-medium text-brand-ink-muted sm:block">
@@ -39,20 +101,30 @@ export function Header() {
           </div>
         </Link>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <LanguageSwitcher />
+        <div className="flex flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+          <div className="order-2 sm:order-1">
+            <LanguageSwitcher />
+          </div>
           {isAuthenticated && user ? (
-            <div className="flex items-center gap-2">
+            <div className="order-1 flex items-center gap-1.5 sm:order-2 sm:gap-2">
+              <HeaderNotificationsButton />
               <span className="hidden rounded-md border border-brand-border bg-brand-muted px-2.5 py-1 text-xs font-bold text-brand-ink sm:inline-block">
                 {user.full_name} ({t(`roles.${user.role}`)})
               </span>
-              <Button variant="ghost" size="sm" onClick={() => void handleLogout()}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label={t("nav.logout")}
+                disabled={isLoggingOut}
+                onClick={() => void handleLogout()}
+              >
                 <LogOut className="h-4 w-4" aria-hidden="true" />
                 <span className="hidden sm:inline">{t("nav.logout")}</span>
               </Button>
             </div>
           ) : (
-            <div className="hidden items-center gap-2 sm:flex">
+            <div className="order-1 hidden items-center gap-2 sm:order-2 sm:flex">
               <Link
                 to="/login"
                 className="inline-flex min-h-9 items-center rounded-lg px-3 py-1.5 text-sm font-semibold text-brand-primary hover:bg-brand-muted"

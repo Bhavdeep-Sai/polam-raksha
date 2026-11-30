@@ -23,10 +23,12 @@ from app.db.mongo import get_database, get_db
 from app.modules.auctions.schemas import (
     AuctionDetailResponse,
     AuctionEventEnvelope,
+    BuyerBidSummaryResponse,
     PlaceBidRequest,
 )
 from app.modules.auctions.service import (
     get_auction_detail,
+    list_buyer_bids,
     list_open_auctions,
     place_or_revise_bid,
 )
@@ -42,12 +44,40 @@ ws_router = APIRouter(tags=["auctions-ws"])
 @router.get(
     "",
     response_model=list[AuctionDetailResponse],
-    summary="List open and closing auctions",
+    summary="List open and closing auctions with optional marketplace filters",
 )
 async def get_open_auctions(
     db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
+    crop_code: Annotated[str | None, Query()] = None,
+    q: Annotated[str | None, Query()] = None,
+    max_price_paise: Annotated[int | None, Query(ge=1)] = None,
+    min_qty_grams: Annotated[int | None, Query(ge=1)] = None,
+    status_filter: Annotated[str | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 100,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[AuctionDetailResponse]:
-    return await list_open_auctions(db)
+    return await list_open_auctions(
+        db,
+        crop_code=crop_code,
+        q=q,
+        max_price_paise=max_price_paise,
+        min_qty_grams=min_qty_grams,
+        status_filter=status_filter,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get(
+    "/my-bids",
+    response_model=list[BuyerBidSummaryResponse],
+    summary="List authenticated buyer's bids, revisions, eligibility, and outcomes",
+)
+async def get_my_bids(
+    buyer: Annotated[User, Depends(require_roles(UserRole.BUYER))],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
+) -> list[BuyerBidSummaryResponse]:
+    return await list_buyer_bids(db, buyer=buyer)
 
 
 @router.get(

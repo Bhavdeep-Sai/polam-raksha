@@ -408,10 +408,20 @@ async def authenticate_pin_user(
     ip_address: str | None = None,
 ) -> User:
     """Authenticate a keypad-phone user via phone_number + Argon2 PIN with lockout."""
-    candidates = [phone_number]
-    if phone_number.startswith("+91") and len(phone_number) == 13:
-        local10 = phone_number[3:]
-        candidates.extend([local10, f"0{local10}"])
+    cleaned = phone_number.strip().replace(" ", "").replace("-", "")
+    candidates = [phone_number, cleaned]
+    if cleaned.startswith("+91") and len(cleaned) == 13:
+        local10 = cleaned[3:]
+        candidates.extend([local10, f"0{local10}", f"91{local10}"])
+    elif cleaned.startswith("91") and len(cleaned) == 12:
+        local10 = cleaned[2:]
+        candidates.extend([f"+91{local10}", local10, f"0{local10}"])
+    elif cleaned.startswith("0") and len(cleaned) == 11:
+        local10 = cleaned[1:]
+        candidates.extend([f"+91{local10}", local10])
+    elif len(cleaned) == 10 and cleaned.isdigit():
+        candidates.extend([f"+91{cleaned}", f"0{cleaned}"])
+    candidates = list(dict.fromkeys(candidates))
     user_doc = await db[collections.USERS].find_one({"phone_number": {"$in": candidates}})
     user = User.from_mongo(user_doc)
     now = utc_now()

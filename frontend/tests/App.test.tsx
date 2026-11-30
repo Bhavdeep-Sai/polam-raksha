@@ -66,25 +66,14 @@ describe("PolamRaksha Frontend", () => {
     });
   });
 
-  it("renders system connectivity route with live health and readiness", async () => {
+  it("restricts system connectivity route from unauthenticated public access", async () => {
     window.history.pushState({}, "", "/system");
-    vi.spyOn(apiClient, "getHealth").mockResolvedValue({
-      status: "ok",
-      service: "PolamRaksha",
-      environment: "test",
-      timestamp_utc: "2026-11-26T06:00:00Z",
-    });
-    vi.spyOn(apiClient, "getReadiness").mockResolvedValue({
-      status: "ready",
-      database: "connected",
-      timestamp_utc: "2026-11-26T06:00:00Z",
-    });
-
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByText(/^(కనెక్ట్ అయింది|Connected)$/)).toBeInTheDocument();
-      expect(screen.getByText(/^(సిద్ధంగా ఉంది|Ready)$/)).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { level: 1, name: /లాగిన్|Sign In/i }),
+      ).toBeInTheDocument();
     });
   });
 

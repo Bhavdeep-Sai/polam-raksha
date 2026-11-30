@@ -33,6 +33,9 @@ class AllocationRun(MongoDocument):
     execution_time_ms: int = 0
     is_approved: bool = False
     approved_at: datetime | None = None
+    is_rejected: bool = False
+    rejected_at: datetime | None = None
+    rejection_reason: str | None = None
     objective_value_paise: int | None = None
     created_at: datetime = Field(default_factory=utc_now)
     completed_at: datetime | None = None

@@ -11,6 +11,7 @@ from app.modules.auctions.router import _authenticate_ws_user
 from app.modules.auth.dependencies import get_current_user
 from app.modules.notifications.schemas import NotificationResponse
 from app.modules.notifications.service import (
+    acknowledge_all_notifications,
     acknowledge_notification,
     list_user_notifications,
     register_push_subscription,
@@ -70,6 +71,18 @@ async def ack_my_notification(
         db, user_id=current_user.id, notification_id=notification_id
     )
     return NotificationResponse.model_validate(row, from_attributes=True)
+
+
+@router.post(
+    "/acknowledge-all",
+    summary="Mark all notifications for the current user as read",
+)
+async def ack_all_my_notifications(
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
+) -> dict[str, int]:
+    count = await acknowledge_all_notifications(db, user_id=current_user.id)
+    return {"acknowledged_count": count}
 
 
 @ws_router.websocket("/ws/notifications")

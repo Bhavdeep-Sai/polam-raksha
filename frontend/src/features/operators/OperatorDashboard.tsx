@@ -6,21 +6,32 @@ import { Route, Routes } from "react-router-dom";
 import { z } from "zod";
 
 import { AccessibleFormField } from "@/components/common/AccessibleFormField";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { DataTable } from "@/components/common/DataTable";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { LoadingSkeleton } from "@/components/common/LoadingSkeleton";
 import { PageHeader } from "@/components/common/PageHeader";
+import { ProduceCard } from "@/components/common/ProduceCard";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import {
+  AllocationProposalPanel,
+  ReadOnlyAuctionModal,
+  ReservePriceModal,
+} from "@/features/farmers/ListingManagementControls";
 import { ProduceRegistrationForm } from "@/features/listings/ProduceRegistrationForm";
+import { OrdersPanel } from "@/features/orders/OrdersPanel";
 import {
   useAssistedOnboardMutation,
   useAssistedOverviewQuery,
+  useCancelUncommittedMutation,
+  useMyListingsQuery,
 } from "@/hooks/queries";
+import { getLocalizedCropName } from "@/lib/crop";
 import { formatIstDateTime } from "@/lib/format";
-import { ApiError } from "@/services/api";
+import { ApiError, type FarmerListingDetailResponse } from "@/services/api";
 
 const onboardSchema = z.object({
   full_name: z.string().min(2),
@@ -231,7 +242,14 @@ function OperatorListProduceView() {
           </Card>
 
           {activeFarmerId ? (
-            <ProduceRegistrationForm farmerId={activeFarmerId} consentConfirmed />
+            <OperatorFarmerListingsWorkspace
+              farmerId={activeFarmerId}
+              farmerLabel={
+                farmers.find((f) => f.farmer_id === activeFarmerId)
+                  ? `${farmers.find((f) => f.farmer_id === activeFarmerId)!.full_name} — ${farmers.find((f) => f.farmer_id === activeFarmerId)!.village}, ${farmers.find((f) => f.farmer_id === activeFarmerId)!.district}`
+                  : activeFarmerId
+              }
+            />
           ) : null}
         </div>
       )}
@@ -239,9 +257,152 @@ function OperatorListProduceView() {
   );
 }
 
+function OperatorFarmerListingsWorkspace({
+  farmerId,
+  farmerLabel,
+}: {
+  farmerId: string;
+  farmerLabel: string;
+}) {
+  const { t, i18n } = useTranslation();
+  const listingsQuery = useMyListingsQuery(farmerId);
+  const cancelMutation = useCancelUncommittedMutation();
+  const [cancelTargetId, setCancelTargetId] = useState<string | null>(null);
+  const [editPriceListing, setEditPriceListing] =
+    useState<FarmerListingDetailResponse | null>(null);
+  const [viewAuctionId, setViewAuctionId] = useState<string | null>(null);
+
+  const listings = listingsQuery.data ?? [];
+
+  const handleConfirmCancel = async () => {
+    if (!cancelTargetId) return;
+    await cancelMutation.mutateAsync(cancelTargetId);
+    setCancelTargetId(null);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div
+        role="status"
+        className="rounded-lg border-2 border-brand-primary/30 bg-brand-muted/60 px-4 py-3 text-sm font-bold text-brand-ink"
+      >
+        {t("operator.currentlyAssistingBanner", "Currently Assisting Farmer")}:{" "}
+        <span className="text-brand-primary">{farmerLabel}</span>
+      </div>
+      <ProduceRegistrationForm farmerId={farmerId} consentConfirmed />
+
+      <section className="space-y-3">
+        <h3 className="text-lg font-bold text-brand-ink">
+          {t("operator.farmerListingsHeading", "Assigned Farmer Listings & Proposals")}
+        </h3>
+
+        {listingsQuery.isPending ? (
+          <LoadingSkeleton rows={2} />
+        ) : listingsQuery.isError ? (
+          <ErrorState
+            message={listingsQuery.error.message}
+            onRetry={() => void listingsQuery.refetch()}
+          />
+        ) : listings.length === 0 ? (
+          <EmptyState title={t("landing.liveListingsEmpty")} />
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2">
+            {listings.map((item) => (
+              <ProduceCard
+                key={item.id}
+                title={getLocalizedCropName(item, i18n.language)}
+                status={item.status}
+                availableGrams={item.available_quantity_grams}
+                floorPricePaisePerKg={item.floor_price_paise_per_kg}
+                approxLocation={item.approx_location_label}
+                spoilageDeadlineUtc={item.spoilage_deadline_at}
+                isSimulated={item.is_simulated}
+                actions={
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap gap-2">
+                      {item.status === "ACTIVE" &&
+                      item.reserved_quantity_grams === 0 &&
+                      item.collected_quantity_grams === 0 ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setEditPriceListing(item)}
+                        >
+                          {t("farmer.editReservePriceBtn", "Edit Reserve Price")}
+                        </Button>
+                      ) : null}
+                      {item.auction_id ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setViewAuctionId(item.auction_id ?? null)}
+                        >
+                          {t("farmer.viewLiveBidsBtn", "View Live Bids")}
+                        </Button>
+                      ) : null}
+                      {item.available_quantity_grams > 0 ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setCancelTargetId(item.id)}
+                        >
+                          {t("farmerForm.cancelUncommitted")}
+                        </Button>
+                      ) : null}
+                    </div>
+                    {item.auction_id ? (
+                      <AllocationProposalPanel
+                        auctionId={item.auction_id}
+                        isOperator
+                      />
+                    ) : null}
+                  </div>
+                }
+              />
+            ))}
+          </div>
+        )}
+      </section>
+
+      <ConfirmDialog
+        open={cancelTargetId !== null}
+        title={t("farmerForm.cancelUncommitted")}
+        description={t("farmerForm.cancelUncommittedConfirm")}
+        destructive
+        onConfirm={() => void handleConfirmCancel()}
+        onCancel={() => setCancelTargetId(null)}
+      />
+
+      <ReservePriceModal
+        key={editPriceListing?.id ?? "none"}
+        listing={editPriceListing}
+        onClose={() => setEditPriceListing(null)}
+      />
+
+      <ReadOnlyAuctionModal
+        auctionId={viewAuctionId}
+        onClose={() => setViewAuctionId(null)}
+      />
+    </div>
+  );
+}
+
+function OperatorOrdersView() {
+  const { t } = useTranslation();
+  return (
+    <div className="space-y-4">
+      <PageHeader title={t("nav.operator.orders", "Assisted Orders")} />
+      <OrdersPanel role="OPERATOR" title={t("nav.operator.orders", "Assisted Orders")} />
+    </div>
+  );
+}
+
 function OperatorHistoryView() {
   const { t, i18n } = useTranslation();
   const overviewQuery = useAssistedOverviewQuery();
+  const farmerNameMap = new Map(
+    (overviewQuery.data?.farmers ?? []).map((f) => [f.farmer_id, f.full_name]),
+  );
 
   return (
     <div className="space-y-6">
@@ -257,6 +418,15 @@ function OperatorHistoryView() {
         <DataTable
           columns={[
             { key: "action", header: "Action", render: (row) => row.action },
+            {
+              key: "farmer",
+              header: t("operator.auditFarmerCol", "Farmer"),
+              render: (row) =>
+                row.acting_as_farmer_id
+                  ? farmerNameMap.get(row.acting_as_farmer_id) ??
+                    row.acting_as_farmer_id
+                  : "—",
+            },
             {
               key: "resource",
               header: "Resource",
@@ -282,6 +452,7 @@ export function OperatorDashboard() {
     <Routes>
       <Route index element={<OperatorRegisterHome />} />
       <Route path="list-produce" element={<OperatorListProduceView />} />
+      <Route path="orders" element={<OperatorOrdersView />} />
       <Route path="history" element={<OperatorHistoryView />} />
     </Routes>
   );

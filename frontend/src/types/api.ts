@@ -33,7 +33,7 @@ export interface paths {
         };
         /**
          * Service readiness check
-         * @description Verify PostgreSQL connectivity for readiness probes.
+         * @description Verify MongoDB replica-set connectivity for readiness probes.
          */
         get: operations["readiness_check_api_v1_ready_get"];
         put?: never;
@@ -163,6 +163,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/pin-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reset login PIN using a verified RESET_PIN OTP challenge */
+        post: operations["pin_reset_api_v1_auth_pin_reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Consent-based account deactivation and optional PII anonymization */
+        post: operations["deactivate_api_v1_auth_deactivate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/farmers/me/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get authenticated farmer's self-service profile */
+        get: operations["get_my_farmer_profile_api_v1_farmers_me_profile_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update authenticated farmer's allowed profile fields */
+        patch: operations["update_my_farmer_profile_api_v1_farmers_me_profile_patch"];
+        trace?: never;
+    };
     "/api/v1/farmers/assisted": {
         parameters: {
             query?: never;
@@ -198,6 +250,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/buyers/me/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get authenticated buyer's self-service profile */
+        get: operations["get_my_buyer_profile_api_v1_buyers_me_profile_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update authenticated buyer's allowed profile fields */
+        patch: operations["update_my_buyer_profile_api_v1_buyers_me_profile_patch"];
+        trace?: never;
+    };
     "/api/v1/crops": {
         parameters: {
             query?: never;
@@ -208,11 +278,29 @@ export interface paths {
         /** List bilingual crop catalog */
         get: operations["get_crop_catalog_api_v1_crops_get"];
         put?: never;
-        post?: never;
+        /** Create a new crop in the catalog (admin only) */
+        post: operations["admin_create_crop_api_v1_crops_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crops/{crop_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update or activate/deactivate a crop (admin only) */
+        patch: operations["admin_update_crop_api_v1_crops__crop_id__patch"];
         trace?: never;
     };
     "/api/v1/listings": {
@@ -318,6 +406,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/listings/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload a produce photo */
+        post: operations["upload_produce_photo_api_v1_listings_photos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/listings/photos/{farmer_id}/{filename}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fetch a stored produce photo */
+        get: operations["get_produce_photo_api_v1_listings_photos__farmer_id___filename__get"];
+        put?: never;
+        post?: never;
+        /** Delete a stored produce photo */
+        delete: operations["delete_produce_photo_api_v1_listings_photos__farmer_id___filename__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auctions": {
         parameters: {
             query?: never;
@@ -325,8 +448,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List open and closing auctions */
+        /** List open and closing auctions with optional marketplace filters */
         get: operations["get_open_auctions_api_v1_auctions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auctions/my-bids": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List authenticated buyer's bids, revisions, eligibility, and outcomes */
+        get: operations["get_my_bids_api_v1_auctions_my_bids_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -403,6 +543,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/allocations/{run_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Farmer or assigned operator rejects a pending allocation proposal */
+        post: operations["reject_allocation_api_v1_allocations__run_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/allocations/auctions/{auction_id}": {
         parameters: {
             query?: never;
@@ -431,6 +588,142 @@ export interface paths {
         get: operations["get_admin_allocation_runs_api_v1_allocations_runs_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get My Orders */
+        get: operations["get_my_orders_api_v1_orders_mine_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/reliability/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get My Reliability */
+        get: operations["get_my_reliability_api_v1_orders_reliability_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{order_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Order By Id */
+        get: operations["get_order_by_id_api_v1_orders__order_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{order_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Order Endpoint */
+        post: operations["confirm_order_endpoint_api_v1_orders__order_id__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{order_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Order Endpoint */
+        post: operations["cancel_order_endpoint_api_v1_orders__order_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{order_id}/collect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Collect Order Endpoint */
+        post: operations["collect_order_endpoint_api_v1_orders__order_id__collect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{order_id}/payment-ack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payment Ack Endpoint */
+        post: operations["payment_ack_endpoint_api_v1_orders__order_id__payment_ack_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{order_id}/dispute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Dispute Order Endpoint */
+        post: operations["dispute_order_endpoint_api_v1_orders__order_id__dispute_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -495,9 +788,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Authenticated telephony provider webhook (Asterisk/SIP or Exotel GET/POST) */
+        get: operations["provider_webhook_api_v1_ivr_webhooks__provider__post"];
         put?: never;
-        /** Authenticated telephony provider webhook (Asterisk/SIP or Exotel) */
+        /** Authenticated telephony provider webhook (Asterisk/SIP or Exotel GET/POST) */
         post: operations["provider_webhook_api_v1_ivr_webhooks__provider__post"];
         delete?: never;
         options?: never;
@@ -519,6 +813,113 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ivr/exotel/gather": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read-only Exotel Gather applet dynamic configuration (no state mutation) */
+        get: operations["exotel_gather_config_api_v1_ivr_exotel_gather_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ivr/exotel/passthru": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stateful Exotel Passthru handler (200 OK = Choice A Success, 302 = Choice B Failure) */
+        get: operations["exotel_passthru_api_v1_ivr_exotel_passthru_post"];
+        put?: never;
+        /** Stateful Exotel Passthru handler (200 OK = Choice A Success, 302 = Choice B Failure) */
+        post: operations["exotel_passthru_api_v1_ivr_exotel_passthru_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ivr/exotel/switchcase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read-only Exotel Switchcase state selector (text/plain JSON) */
+        get: operations["exotel_switchcase_api_v1_ivr_exotel_switchcase_post"];
+        put?: never;
+        /** Read-only Exotel Switchcase state selector (text/plain JSON) */
+        post: operations["exotel_switchcase_api_v1_ivr_exotel_switchcase_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ivr/exotel/audio-prompt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Dynamic Exotel Greeting audio URL list (text/plain, 1 URL per line) */
+        get: operations["exotel_dynamic_audio_prompt_api_v1_ivr_exotel_audio_prompt_head"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        /** Dynamic Exotel Greeting audio URL list (text/plain, 1 URL per line) */
+        head: operations["exotel_dynamic_audio_prompt_api_v1_ivr_exotel_audio_prompt_head"];
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ivr/exotel/dynamic-audio/{clip_id}.wav": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Serve short-lived signed personalized 8kHz mono 16-bit PCM WAV */
+        get: operations["serve_signed_dynamic_audio_api_v1_ivr_exotel_dynamic_audio__clip_id__wav_head"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        /** Serve short-lived signed personalized 8kHz mono 16-bit PCM WAV */
+        head: operations["serve_signed_dynamic_audio_api_v1_ivr_exotel_dynamic_audio__clip_id__wav_head"];
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ivr/audio/{lang}/{filename}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Serve 8kHz mono 16-bit PCM Telugu/English WAV audio for Exotel */
+        get: operations["serve_ivr_audio_api_v1_ivr_audio__lang___filename__head"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        /** Serve 8kHz mono 16-bit PCM Telugu/English WAV audio for Exotel */
+        head: operations["serve_ivr_audio_api_v1_ivr_audio__lang___filename__head"];
         patch?: never;
         trace?: never;
     };
@@ -590,6 +991,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/notifications/push-subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Register a browser Web Push subscription */
+        post: operations["save_push_subscription_api_v1_notifications_push_subscriptions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notifications": {
         parameters: {
             query?: never;
@@ -618,6 +1036,23 @@ export interface paths {
         put?: never;
         /** Acknowledge and mark a notification as read */
         post: operations["ack_my_notification_api_v1_notifications__notification_id__acknowledge_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/acknowledge-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark all notifications for the current user as read */
+        post: operations["ack_all_my_notifications_api_v1_notifications_acknowledge_all_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -754,6 +1189,57 @@ export interface paths {
         put?: never;
         /** Update or resolve a dispute case (records audit event) */
         post: operations["admin_resolve_dispute_api_v1_admin_disputes__dispute_id__resolve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/auctions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List all marketplace auctions with farmer, crop, bid count, and allocation status */
+        get: operations["admin_list_auctions_api_v1_admin_auctions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/failed-collections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List cancelled, expired, disputed, and missed-collection orders */
+        get: operations["admin_list_failed_collections_api_v1_admin_failed_collections_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/recovery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List marketplace cancellation recovery workflows and outcomes */
+        get: operations["admin_list_recoveries_api_v1_admin_recovery_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -917,18 +1403,201 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AdminAuctionSummary */
+        AdminAuctionSummary: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Listing Id
+             * Format: uuid
+             */
+            listing_id: string;
+            /**
+             * Farmer Id
+             * Format: uuid
+             */
+            farmer_id: string;
+            /** Farmer Name */
+            farmer_name: string;
+            /**
+             * Crop Id
+             * Format: uuid
+             */
+            crop_id: string;
+            /** Crop Code */
+            crop_code?: string | null;
+            /** Crop Name En */
+            crop_name_en?: string | null;
+            /** Crop Name Te */
+            crop_name_te?: string | null;
+            /** Crop Name Hi */
+            crop_name_hi?: string | null;
+            /** Crop Name Ta */
+            crop_name_ta?: string | null;
+            /** Total Quantity Grams */
+            total_quantity_grams: number;
+            /** Available Quantity Grams */
+            available_quantity_grams: number;
+            /** Min Bid Paise Per Kg */
+            min_bid_paise_per_kg: number;
+            /** Bids Count */
+            bids_count: number;
+            /** Status */
+            status: string;
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            /**
+             * Collection Deadline At
+             * Format: date-time
+             */
+            collection_deadline_at: string;
+            /** Allocation Status */
+            allocation_status: string;
+            /** Order Ids */
+            order_ids?: string[];
+            /**
+             * Is Simulated
+             * @default false
+             */
+            is_simulated: boolean;
+        };
+        /** AdminFailedCollectionSummary */
+        AdminFailedCollectionSummary: {
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /**
+             * Listing Id
+             * Format: uuid
+             */
+            listing_id: string;
+            /**
+             * Farmer Id
+             * Format: uuid
+             */
+            farmer_id: string;
+            /** Farmer Name */
+            farmer_name: string;
+            /**
+             * Buyer Id
+             * Format: uuid
+             */
+            buyer_id: string;
+            /** Buyer Name */
+            buyer_name: string;
+            /** Crop Code */
+            crop_code?: string | null;
+            /** Crop Name En */
+            crop_name_en?: string | null;
+            /** Crop Name Te */
+            crop_name_te?: string | null;
+            /** Crop Name Hi */
+            crop_name_hi?: string | null;
+            /** Crop Name Ta */
+            crop_name_ta?: string | null;
+            /** Affected Quantity Grams */
+            affected_quantity_grams: number;
+            /**
+             * Pickup Deadline At
+             * Format: date-time
+             */
+            pickup_deadline_at: string;
+            /**
+             * Failure Timestamp
+             * Format: date-time
+             */
+            failure_timestamp: string;
+            /** Failure Classification */
+            failure_classification: string;
+            /** Failure Reason */
+            failure_reason?: string | null;
+            /** Payment Status */
+            payment_status: string;
+            /** Recovery Eligible */
+            recovery_eligible: boolean;
+            /** Recovery Status */
+            recovery_status: string;
+        };
         /** AdminOperationalOverview */
         AdminOperationalOverview: {
+            /**
+             * Total Farmers Count
+             * @default 0
+             */
+            total_farmers_count: number;
+            /**
+             * Total Buyers Count
+             * @default 0
+             */
+            total_buyers_count: number;
+            /**
+             * Verified Buyers Count
+             * @default 0
+             */
+            verified_buyers_count: number;
+            /**
+             * Active Operators Count
+             * @default 0
+             */
+            active_operators_count: number;
+            /**
+             * Active Listings Count
+             * @default 0
+             */
+            active_listings_count: number;
             /** Active Auctions Count */
             active_auctions_count: number;
+            /**
+             * Pending Allocation Approvals Count
+             * @default 0
+             */
+            pending_allocation_approvals_count: number;
             /** Pending Confirmations Count */
             pending_confirmations_count: number;
+            /**
+             * Confirmed Orders Count
+             * @default 0
+             */
+            confirmed_orders_count: number;
+            /**
+             * Completed Collections Count
+             * @default 0
+             */
+            completed_collections_count: number;
             /** Expired Listings Count */
             expired_listings_count: number;
             /** Failed Collections Count */
             failed_collections_count: number;
             /** Recovery Events Count */
             recovery_events_count: number;
+            /**
+             * Total Collected Grams
+             * @default 0
+             */
+            total_collected_grams: number;
+            /**
+             * Estimated Farmer Revenue Paise
+             * @default 0
+             */
+            estimated_farmer_revenue_paise: number;
+            /**
+             * Reported Payments Paise
+             * @default 0
+             */
+            reported_payments_paise: number;
             /** Open Disputes Count */
             open_disputes_count: number;
             /** Pending Jobs Count */
@@ -939,6 +1608,62 @@ export interface components {
             unpublished_outbox_count: number;
             /** Integrations */
             integrations: components["schemas"]["IntegrationHealthItem"][];
+        };
+        /** AdminRecoverySummary */
+        AdminRecoverySummary: {
+            /**
+             * Original Order Id
+             * Format: uuid
+             */
+            original_order_id: string;
+            /**
+             * Original Allocation Id
+             * Format: uuid
+             */
+            original_allocation_id: string;
+            /**
+             * Listing Id
+             * Format: uuid
+             */
+            listing_id: string;
+            /** Farmer Name */
+            farmer_name: string;
+            /** Crop Name En */
+            crop_name_en?: string | null;
+            /** Crop Name Te */
+            crop_name_te?: string | null;
+            /** Crop Name Hi */
+            crop_name_hi?: string | null;
+            /** Crop Name Ta */
+            crop_name_ta?: string | null;
+            /** Affected Quantity Grams */
+            affected_quantity_grams: number;
+            /** Recovery Trigger */
+            recovery_trigger: string;
+            /**
+             * Remaining Collection Deadline At
+             * Format: date-time
+             */
+            remaining_collection_deadline_at: string;
+            /** Standby Buyers Count */
+            standby_buyers_count: number;
+            /** Recovery Allocation Runs Count */
+            recovery_allocation_runs_count: number;
+            /** Farmer Approval Status */
+            farmer_approval_status: string;
+            /** Buyer Confirmation Status */
+            buyer_confirmation_status: string;
+            /** Recovered Quantity Grams */
+            recovered_quantity_grams: number;
+            /** Remaining Unallocated Grams */
+            remaining_unallocated_grams: number;
+            /** Final Outcome */
+            final_outcome: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /** AdminUserSummary */
         AdminUserSummary: {
@@ -1023,6 +1748,15 @@ export interface components {
             is_approved: boolean;
             /** Approved At */
             approved_at: string | null;
+            /**
+             * Is Rejected
+             * @default false
+             */
+            is_rejected: boolean;
+            /** Rejected At */
+            rejected_at?: string | null;
+            /** Rejection Reason */
+            rejection_reason?: string | null;
             /** Explanations */
             explanations: string[];
             /** Allocations */
@@ -1043,6 +1777,11 @@ export interface components {
          * @enum {string}
          */
         AllocationStrategy: "REVENUE_FIRST" | "RESCUE_FIRST";
+        /** ApproveAllocationRequest */
+        ApproveAllocationRequest: {
+            /** Consent Confirmed */
+            consent_confirmed?: boolean | null;
+        };
         /** AssistedActionAuditItem */
         AssistedActionAuditItem: {
             /**
@@ -1135,6 +1874,18 @@ export interface components {
              * Format: uuid
              */
             listing_id: string;
+            /** Crop Id */
+            crop_id?: string | null;
+            /** Crop Code */
+            crop_code?: string | null;
+            /** Crop Name En */
+            crop_name_en?: string | null;
+            /** Crop Name Te */
+            crop_name_te?: string | null;
+            /** Crop Name Hi */
+            crop_name_hi?: string | null;
+            /** Crop Name Ta */
+            crop_name_ta?: string | null;
             status: components["schemas"]["AuctionStatus"];
             /** Min Bid Paise Per Kg */
             min_bid_paise_per_kg: number;
@@ -1207,8 +1958,14 @@ export interface components {
             id: string;
             /** Actor User Id */
             actor_user_id?: string | null;
+            /** Actor Name */
+            actor_name?: string | null;
+            /** Actor Role */
+            actor_role?: string | null;
             /** Acting As Farmer Id */
             acting_as_farmer_id?: string | null;
+            /** Farmer Name */
+            farmer_name?: string | null;
             /** Action */
             action: string;
             /** Resource Type */
@@ -1273,6 +2030,180 @@ export interface components {
              */
             created_at: string;
         };
+        /** Body_upload_produce_photo_api_v1_listings_photos_post */
+        Body_upload_produce_photo_api_v1_listings_photos_post: {
+            /** File */
+            file: string;
+        };
+        /** BuyerBidSummaryResponse */
+        BuyerBidSummaryResponse: {
+            /**
+             * Auction Id
+             * Format: uuid
+             */
+            auction_id: string;
+            /**
+             * Listing Id
+             * Format: uuid
+             */
+            listing_id: string;
+            /** Crop Code */
+            crop_code?: string | null;
+            /** Crop Name En */
+            crop_name_en?: string | null;
+            /** Crop Name Te */
+            crop_name_te?: string | null;
+            /** Crop Name Hi */
+            crop_name_hi?: string | null;
+            /** Crop Name Ta */
+            crop_name_ta?: string | null;
+            /** Approx Location Label */
+            approx_location_label: string;
+            auction_status: components["schemas"]["AuctionStatus"];
+            /**
+             * Auction Ends At
+             * Format: date-time
+             */
+            auction_ends_at: string;
+            /**
+             * Spoilage Deadline At
+             * Format: date-time
+             */
+            spoilage_deadline_at: string;
+            /** Available Quantity Grams */
+            available_quantity_grams: number;
+            /** Current Reserve Paise Per Kg */
+            current_reserve_paise_per_kg: number;
+            latest_bid: components["schemas"]["BidRevisionPublicResponse"];
+            /** Revisions */
+            revisions: components["schemas"]["BidRevisionPublicResponse"][];
+            /** Is Eligible For Reserve */
+            is_eligible_for_reserve: boolean;
+            /** Allocation Outcome */
+            allocation_outcome: string;
+            /** Order Id */
+            order_id?: string | null;
+            /** Order Status */
+            order_status?: string | null;
+            /** Allocated Quantity Grams */
+            allocated_quantity_grams?: number | null;
+        };
+        /** BuyerReliabilitySummaryResponse */
+        BuyerReliabilitySummaryResponse: {
+            /**
+             * Buyer Id
+             * Format: uuid
+             */
+            buyer_id: string;
+            /** Reliability Score */
+            reliability_score: number;
+            /** Completed Orders */
+            completed_orders: number;
+            /** Cancelled Orders */
+            cancelled_orders: number;
+            /** Has Sufficient History */
+            has_sufficient_history: boolean;
+            /** Events */
+            events: components["schemas"]["ReliabilityEventItem"][];
+        };
+        /** BuyerSelfProfileResponse */
+        BuyerSelfProfileResponse: {
+            /**
+             * Buyer Id
+             * Format: uuid
+             */
+            buyer_id: string;
+            /** Full Name */
+            full_name: string;
+            /** Preferred Language */
+            preferred_language: string;
+            /** Phone Number */
+            phone_number: string | null;
+            /** Business Name */
+            business_name: string;
+            /** Buyer Type */
+            buyer_type: string;
+            /** District */
+            district: string;
+            /** State */
+            state: string;
+            /** Gstin */
+            gstin?: string | null;
+            /** Verification Status */
+            verification_status: string;
+            /** Is Restricted */
+            is_restricted: boolean;
+            /** Reliability Score */
+            reliability_score: number;
+            /** Is Active */
+            is_active: boolean;
+        };
+        /** BuyerSelfProfileUpdateRequest */
+        BuyerSelfProfileUpdateRequest: {
+            /** Full Name */
+            full_name?: string | null;
+            /** Preferred Language */
+            preferred_language?: ("te" | "en" | "hi" | "ta") | null;
+            /** Business Name */
+            business_name?: string | null;
+            /** Buyer Type */
+            buyer_type?: string | null;
+            /** District */
+            district?: string | null;
+            /** State */
+            state?: string | null;
+            /** Gstin */
+            gstin?: string | null;
+        };
+        /** CancelOrderRequest */
+        CancelOrderRequest: {
+            /** Reason */
+            reason: string;
+            /** Idempotency Key */
+            idempotency_key?: string | null;
+        };
+        /** CollectOrderRequest */
+        CollectOrderRequest: {
+            /** Collected Quantity Grams */
+            collected_quantity_grams: number;
+            /** Notes */
+            notes?: string | null;
+            /** Idempotency Key */
+            idempotency_key?: string | null;
+        };
+        /** ConfirmOrderRequest */
+        ConfirmOrderRequest: {
+            /** Idempotency Key */
+            idempotency_key?: string | null;
+        };
+        /** CreateCropRequest */
+        CreateCropRequest: {
+            /** Code */
+            code: string;
+            /** Name En */
+            name_en: string;
+            /** Name Te */
+            name_te: string;
+            /** Name Hi */
+            name_hi?: string | null;
+            /** Name Ta */
+            name_ta?: string | null;
+            /**
+             * Unit Label En
+             * @default kg
+             */
+            unit_label_en: string;
+            /**
+             * Unit Label Te
+             * @default కిలో
+             */
+            unit_label_te: string;
+            /**
+             * Default Shelf Life Hours
+             * @default 48
+             */
+            default_shelf_life_hours: number;
+        };
         /** CreateListingRequest */
         CreateListingRequest: {
             /** Farmer Id */
@@ -1318,7 +2249,7 @@ export interface components {
             /**
              * Transport Responsibility
              * @default BUYER_PICKUP
-             * @enum {string}
+             * @constant
              */
             transport_responsibility: "BUYER_PICKUP";
             /**
@@ -1353,12 +2284,21 @@ export interface components {
             name_en: string;
             /** Name Te */
             name_te: string;
+            /** Name Hi */
+            name_hi?: string | null;
+            /** Name Ta */
+            name_ta?: string | null;
             /** Unit Label En */
             unit_label_en: string;
             /** Unit Label Te */
             unit_label_te: string;
             /** Default Shelf Life Hours */
             default_shelf_life_hours: number;
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
         };
         /** CropImpactPoint */
         CropImpactPoint: {
@@ -1386,6 +2326,21 @@ export interface components {
             /** Cancelled Kg */
             cancelled_kg: number;
         };
+        /** DeactivateAccountRequest */
+        DeactivateAccountRequest: {
+            /** Pin */
+            pin: string;
+            /**
+             * Consent Confirmed
+             * @default true
+             */
+            consent_confirmed: boolean;
+            /**
+             * Anonymize Personal Data
+             * @default true
+             */
+            anonymize_personal_data: boolean;
+        };
         /** DemoAuctionActionRequest */
         DemoAuctionActionRequest: {
             /**
@@ -1393,6 +2348,42 @@ export interface components {
              * Format: uuid
              */
             auction_id: string;
+        };
+        /** DisputeCase */
+        DisputeCase: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            _id?: string;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /**
+             * Raised By User Id
+             * Format: uuid
+             */
+            raised_by_user_id: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Status
+             * @default OPEN
+             */
+            status: string;
+            /** Resolution Notes */
+            resolution_notes?: string | null;
+            /** Resolved By Admin Id */
+            resolved_by_admin_id?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+            /** Resolved At */
+            resolved_at?: string | null;
         };
         /** DisputeCaseSummary */
         DisputeCaseSummary: {
@@ -1427,6 +2418,11 @@ export interface components {
             /** Resolved At */
             resolved_at?: string | null;
         };
+        /** DisputeOrderRequest */
+        DisputeOrderRequest: {
+            /** Reason */
+            reason: string;
+        };
         /** DtmfInputRequest */
         DtmfInputRequest: {
             /** Digits */
@@ -1449,6 +2445,16 @@ export interface components {
              * Format: uuid
              */
             crop_id: string;
+            /** Crop Code */
+            crop_code?: string | null;
+            /** Crop Name En */
+            crop_name_en?: string | null;
+            /** Crop Name Te */
+            crop_name_te?: string | null;
+            /** Crop Name Hi */
+            crop_name_hi?: string | null;
+            /** Crop Name Ta */
+            crop_name_ta?: string | null;
             status: components["schemas"]["ListingStatus"];
             /** Available Quantity Grams */
             available_quantity_grams: number;
@@ -1533,6 +2539,51 @@ export interface components {
             state: string;
             /** Exact Pickup Address */
             exact_pickup_address: string;
+        };
+        /** FarmerSelfProfileResponse */
+        FarmerSelfProfileResponse: {
+            /**
+             * Farmer Id
+             * Format: uuid
+             */
+            farmer_id: string;
+            /** Full Name */
+            full_name: string;
+            /** Phone Number */
+            phone_number: string | null;
+            /** Village */
+            village: string;
+            /** Mandal */
+            mandal: string;
+            /** District */
+            district: string;
+            /** State */
+            state: string;
+            /** Exact Pickup Address */
+            exact_pickup_address: string;
+            /** Preferred Language */
+            preferred_language: string;
+            /** Location Consent Given */
+            location_consent_given: boolean;
+        };
+        /** FarmerSelfProfileUpdateRequest */
+        FarmerSelfProfileUpdateRequest: {
+            /** Full Name */
+            full_name?: string | null;
+            /** Preferred Language */
+            preferred_language?: ("te" | "en" | "hi" | "ta") | null;
+            /** Village */
+            village?: string | null;
+            /** Mandal */
+            mandal?: string | null;
+            /** District */
+            district?: string | null;
+            /** State */
+            state?: string | null;
+            /** Exact Pickup Address */
+            exact_pickup_address?: string | null;
+            /** Location Consent Given */
+            location_consent_given?: boolean | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1785,6 +2836,14 @@ export interface components {
             listing_id: string;
             /** Label */
             label: string;
+            /** Crop Name En */
+            crop_name_en?: string;
+            /** Crop Name Te */
+            crop_name_te?: string | null;
+            /** Crop Name Hi */
+            crop_name_hi?: string | null;
+            /** Crop Name Ta */
+            crop_name_ta?: string | null;
             /** Latitude */
             latitude: number;
             /** Longitude */
@@ -1926,6 +2985,103 @@ export interface components {
             /** Revoked At */
             revoked_at?: string | null;
         };
+        /**
+         * OrderStatus
+         * @enum {string}
+         */
+        OrderStatus: "PENDING_CONFIRMATION" | "CONFIRMED" | "IN_TRANSIT" | "COLLECTED" | "CANCELLED_BY_BUYER" | "RECOVERED" | "EXPIRED";
+        /** OrderSummaryResponse */
+        OrderSummaryResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Allocation Id
+             * Format: uuid
+             */
+            allocation_id: string;
+            /**
+             * Listing Id
+             * Format: uuid
+             */
+            listing_id: string;
+            /** Crop Code */
+            crop_code?: string | null;
+            /** Crop Name En */
+            crop_name_en?: string | null;
+            /** Crop Name Te */
+            crop_name_te?: string | null;
+            /** Crop Name Hi */
+            crop_name_hi?: string | null;
+            /** Crop Name Ta */
+            crop_name_ta?: string | null;
+            /**
+             * Farmer Id
+             * Format: uuid
+             */
+            farmer_id: string;
+            /**
+             * Buyer Id
+             * Format: uuid
+             */
+            buyer_id: string;
+            status: components["schemas"]["OrderStatus"];
+            /** Quantity Grams */
+            quantity_grams: number;
+            /** Unit Price Paise Per Kg */
+            unit_price_paise_per_kg: number;
+            /** Total Amount Paise */
+            total_amount_paise: number;
+            /** Transport Cost Paise */
+            transport_cost_paise: number;
+            /**
+             * Pickup Deadline At
+             * Format: date-time
+             */
+            pickup_deadline_at: string;
+            /** Collected Quantity Grams */
+            collected_quantity_grams?: number | null;
+            /** Payment Method */
+            payment_method?: string | null;
+            /**
+             * Payment Status
+             * @default UNREPORTED
+             */
+            payment_status: string;
+            /**
+             * Payment Reported Paise
+             * @default 0
+             */
+            payment_reported_paise: number;
+            /** Payment Reference */
+            payment_reference?: string | null;
+            /** Payment Acknowledged At */
+            payment_acknowledged_at?: string | null;
+            /** Confirmed At */
+            confirmed_at?: string | null;
+            /** Cancelled At */
+            cancelled_at?: string | null;
+            /** Cancellation Reason */
+            cancellation_reason?: string | null;
+            /** Recovered From Order Id */
+            recovered_from_order_id?: string | null;
+            /** Is Simulated */
+            is_simulated: boolean;
+            /** Version */
+            version: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
         /** OtpRequestPayload */
         OtpRequestPayload: {
             /** Phone Number */
@@ -1977,12 +3133,35 @@ export interface components {
             /** Is Phone Verified */
             is_phone_verified: boolean;
         };
+        /** PaymentAckRequest */
+        PaymentAckRequest: {
+            /**
+             * Payment Method
+             * @enum {string}
+             */
+            payment_method: "CASH" | "UPI" | "OTHER";
+            /** Amount Paise */
+            amount_paise: number;
+            /** Reference */
+            reference?: string | null;
+            /** Notes */
+            notes?: string | null;
+        };
         /** PinLoginRequest */
         PinLoginRequest: {
             /** Phone Number */
             phone_number: string;
             /** Pin */
             pin: string;
+        };
+        /** PinResetRequest */
+        PinResetRequest: {
+            /** Phone Number */
+            phone_number: string;
+            /** Otp */
+            otp: string;
+            /** New Pin */
+            new_pin: string;
         };
         /** PlaceBidRequest */
         PlaceBidRequest: {
@@ -2000,7 +3179,7 @@ export interface components {
             /**
              * Transport Responsibility
              * @default BUYER_PICKUP
-             * @enum {string}
+             * @constant
              */
             transport_responsibility: "BUYER_PICKUP";
             /**
@@ -2031,6 +3210,16 @@ export interface components {
              * Format: uuid
              */
             crop_id: string;
+            /** Crop Code */
+            crop_code?: string | null;
+            /** Crop Name En */
+            crop_name_en?: string | null;
+            /** Crop Name Te */
+            crop_name_te?: string | null;
+            /** Crop Name Hi */
+            crop_name_hi?: string | null;
+            /** Crop Name Ta */
+            crop_name_ta?: string | null;
             status: components["schemas"]["ListingStatus"];
             /** Available Quantity Grams */
             available_quantity_grams: number;
@@ -2062,6 +3251,15 @@ export interface components {
             is_direct_offer_mode: boolean;
             /** Is Simulated */
             is_simulated: boolean;
+        };
+        /** PushSubscriptionRequest */
+        PushSubscriptionRequest: {
+            /** Endpoint */
+            endpoint: string;
+            /** P256Dh */
+            p256dh: string;
+            /** Auth */
+            auth: string;
         };
         /**
          * ReadinessResponse
@@ -2125,6 +3323,34 @@ export interface components {
              * @default wholesaler
              */
             buyer_type: string | null;
+        };
+        /** RejectAllocationRequest */
+        RejectAllocationRequest: {
+            /** Reason */
+            reason?: string | null;
+            /** Consent Confirmed */
+            consent_confirmed?: boolean | null;
+        };
+        /** ReliabilityEventItem */
+        ReliabilityEventItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Order Id */
+            order_id: string | null;
+            /** Event Type */
+            event_type: string;
+            /** Score Delta */
+            score_delta: number;
+            /** Reason */
+            reason: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /** ResolveDisputeRequest */
         ResolveDisputeRequest: {
@@ -2255,7 +3481,7 @@ export interface components {
             /**
              * Transport Responsibility
              * @default BUYER_PICKUP
-             * @enum {string}
+             * @constant
              */
             transport_responsibility: "BUYER_PICKUP";
             /**
@@ -2292,7 +3518,7 @@ export interface components {
             total_transport_cost_paise: number;
             /**
              * Transport Responsibility
-             * @enum {string}
+             * @constant
              */
             transport_responsibility: "BUYER_PICKUP";
             /** Farmer Paid Cost Paise */
@@ -2308,11 +3534,32 @@ export interface components {
             /** Disclaimer */
             disclaimer: string;
         };
+        /** UpdateCropRequest */
+        UpdateCropRequest: {
+            /** Name En */
+            name_en?: string | null;
+            /** Name Te */
+            name_te?: string | null;
+            /** Name Hi */
+            name_hi?: string | null;
+            /** Name Ta */
+            name_ta?: string | null;
+            /** Unit Label En */
+            unit_label_en?: string | null;
+            /** Unit Label Te */
+            unit_label_te?: string | null;
+            /** Default Shelf Life Hours */
+            default_shelf_life_hours?: number | null;
+            /** Is Active */
+            is_active?: boolean | null;
+        };
         /** UpdateListingRequest */
         UpdateListingRequest: {
             /** Floor Price Paise Per Kg */
             floor_price_paise_per_kg?: number | null;
             status?: components["schemas"]["ListingStatus"] | null;
+            /** Consent Confirmed */
+            consent_confirmed?: boolean | null;
         };
         /** UpdateUserStatusRequest */
         UpdateUserStatusRequest: {
@@ -2675,6 +3922,127 @@ export interface operations {
             };
         };
     };
+    pin_reset_api_v1_auth_pin_reset_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PinResetRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deactivate_api_v1_auth_deactivate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeactivateAccountRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_my_farmer_profile_api_v1_farmers_me_profile_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FarmerSelfProfileResponse"];
+                };
+            };
+        };
+    };
+    update_my_farmer_profile_api_v1_farmers_me_profile_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FarmerSelfProfileUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FarmerSelfProfileResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_assisted_farmers_api_v1_farmers_assisted_get: {
         parameters: {
             query?: never;
@@ -2759,7 +4127,7 @@ export interface operations {
             };
         };
     };
-    get_crop_catalog_api_v1_crops_get: {
+    get_my_buyer_profile_api_v1_buyers_me_profile_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -2774,7 +4142,139 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "application/json": components["schemas"]["BuyerSelfProfileResponse"];
+                };
+            };
+        };
+    };
+    update_my_buyer_profile_api_v1_buyers_me_profile_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BuyerSelfProfileUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuyerSelfProfileResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_crop_catalog_api_v1_crops_get: {
+        parameters: {
+            query?: {
+                include_inactive?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
                     "application/json": components["schemas"]["CropCatalogItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_create_crop_api_v1_crops_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCropRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CropCatalogItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_update_crop_api_v1_crops__crop_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                crop_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCropRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CropCatalogItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -2993,7 +4493,147 @@ export interface operations {
             };
         };
     };
+    upload_produce_photo_api_v1_listings_photos_post: {
+        parameters: {
+            query?: {
+                farmer_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_produce_photo_api_v1_listings_photos_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_produce_photo_api_v1_listings_photos__farmer_id___filename__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                farmer_id: string;
+                filename: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_produce_photo_api_v1_listings_photos__farmer_id___filename__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                farmer_id: string;
+                filename: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_open_auctions_api_v1_auctions_get: {
+        parameters: {
+            query?: {
+                crop_code?: string | null;
+                q?: string | null;
+                max_price_paise?: number | null;
+                min_qty_grams?: number | null;
+                status_filter?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuctionDetailResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_my_bids_api_v1_auctions_my_bids_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -3008,7 +4648,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AuctionDetailResponse"][];
+                    "application/json": components["schemas"]["BuyerBidSummaryResponse"][];
                 };
             };
         };
@@ -3123,7 +4763,46 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ApproveAllocationRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllocationRunResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_allocation_api_v1_allocations__run_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RejectAllocationRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -3192,6 +4871,254 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AllocationRunResponse"][];
+                };
+            };
+        };
+    };
+    get_my_orders_api_v1_orders_mine_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderSummaryResponse"][];
+                };
+            };
+        };
+    };
+    get_my_reliability_api_v1_orders_reliability_me_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuyerReliabilitySummaryResponse"];
+                };
+            };
+        };
+    };
+    get_order_by_id_api_v1_orders__order_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderSummaryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_order_endpoint_api_v1_orders__order_id__confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderSummaryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_order_endpoint_api_v1_orders__order_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    collect_order_endpoint_api_v1_orders__order_id__collect_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CollectOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderSummaryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    payment_ack_endpoint_api_v1_orders__order_id__payment_ack_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentAckRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderSummaryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dispute_order_endpoint_api_v1_orders__order_id__dispute_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DisputeOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DisputeCase"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -3288,9 +5215,12 @@ export interface operations {
     };
     provider_webhook_api_v1_ivr_webhooks__provider__post: {
         parameters: {
-            query?: never;
+            query?: {
+                token?: string | null;
+            };
             header?: {
                 "x-provider-signature"?: string | null;
+                "x-webhook-token"?: string | null;
             };
             path: {
                 provider: string;
@@ -3341,6 +5271,207 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VoiceExtractResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    exotel_gather_config_api_v1_ivr_exotel_gather_get: {
+        parameters: {
+            query?: {
+                token?: string | null;
+            };
+            header?: {
+                "x-webhook-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    exotel_passthru_api_v1_ivr_exotel_passthru_post: {
+        parameters: {
+            query?: {
+                token?: string | null;
+            };
+            header?: {
+                "x-webhook-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    exotel_switchcase_api_v1_ivr_exotel_switchcase_post: {
+        parameters: {
+            query?: {
+                token?: string | null;
+            };
+            header?: {
+                "x-webhook-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    exotel_dynamic_audio_prompt_api_v1_ivr_exotel_audio_prompt_head: {
+        parameters: {
+            query?: {
+                token?: string | null;
+            };
+            header?: {
+                "x-webhook-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    serve_signed_dynamic_audio_api_v1_ivr_exotel_dynamic_audio__clip_id__wav_head: {
+        parameters: {
+            query?: {
+                sid?: string;
+                exp?: number;
+                sig?: string;
+            };
+            header?: never;
+            path: {
+                clip_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    serve_ivr_audio_api_v1_ivr_audio__lang___filename__head: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lang: string;
+                filename: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -3460,6 +5591,41 @@ export interface operations {
             };
         };
     };
+    save_push_subscription_api_v1_notifications_push_subscriptions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushSubscriptionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_my_notifications_api_v1_notifications_get: {
         parameters: {
             query?: never;
@@ -3507,6 +5673,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ack_all_my_notifications_api_v1_notifications_acknowledge_all_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: number;
+                    };
                 };
             };
         };
@@ -3738,11 +5926,115 @@ export interface operations {
             };
         };
     };
+    admin_list_auctions_api_v1_admin_auctions_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                crop_code?: string | null;
+                status_filter?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAuctionSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_list_failed_collections_api_v1_admin_failed_collections_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                classification?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminFailedCollectionSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_list_recoveries_api_v1_admin_recovery_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRecoverySummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     admin_audit_events_api_v1_admin_audit_events_get: {
         parameters: {
             query?: {
                 action?: string | null;
                 resource_type?: string | null;
+                q?: string | null;
+                limit?: number;
+                offset?: number;
             };
             header?: never;
             path?: never;

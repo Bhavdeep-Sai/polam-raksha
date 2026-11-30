@@ -20,9 +20,10 @@ import { ApiError, type BidRevisionPublicResponse } from "@/services/api";
 
 interface LiveAuctionViewProps {
   auctionId: string;
+  readOnly?: boolean;
 }
 
-export function LiveAuctionView({ auctionId }: LiveAuctionViewProps) {
+export function LiveAuctionView({ auctionId, readOnly = false }: LiveAuctionViewProps) {
   const { t, i18n } = useTranslation();
   const { isOnline } = useNetworkStatus();
   const auctionQuery = useAuctionDetailQuery(auctionId);
@@ -178,28 +179,32 @@ export function LiveAuctionView({ auctionId }: LiveAuctionViewProps) {
         <p className="text-xs text-brand-ink-muted">{t("auction.allocationNote")}</p>
       </Card>
 
-      {/* Bid Submission Form */}
-      <Card className="space-y-4">
-        <h3 className="text-lg font-bold text-brand-ink">{t("auction.submitBid")}</h3>
-        {!isOnline ? (
-          <div
-            role="alert"
-            className="rounded-lg border border-amber-400 bg-amber-50 p-3 text-xs font-semibold text-amber-950"
-          >
-            Offline — Live auction bids cannot be queued or submitted without an active connection.
-          </div>
-        ) : null}
-        {bidError ? <ErrorState message={bidError} /> : null}
-        <BidForm
-          minBidPaisePerKg={auction.min_bid_paise_per_kg}
-          disabled={
-            !isOnline ||
-            placeBidMutation.isPending ||
-            (auction.status !== "OPEN" && auction.status !== "CLOSING")
-          }
-          onSubmitBid={(vals) => void handleBidSubmit(vals)}
-        />
-      </Card>
+      {/* Bid Submission Form (Buyer only) */}
+      {!readOnly ? (
+        <Card className="space-y-4">
+          <h3 className="text-lg font-bold text-brand-ink">{t("auction.submitBid")}</h3>
+          {!isOnline ? (
+            <div
+              role="alert"
+              className="rounded-lg border border-amber-400 bg-amber-50 p-3 text-xs font-semibold text-amber-950"
+            >
+              Offline — Live auction bids cannot be queued or submitted without an active connection.
+            </div>
+          ) : null}
+          {bidError ? <ErrorState message={bidError} /> : null}
+          <BidForm
+            key={auction.id}
+            minBidPaisePerKg={auction.min_bid_paise_per_kg}
+            maxAvailableGrams={auction.available_quantity_grams}
+            disabled={
+              !isOnline ||
+              placeBidMutation.isPending ||
+              (auction.status !== "OPEN" && auction.status !== "CLOSING")
+            }
+            onSubmitBid={(vals) => void handleBidSubmit(vals)}
+          />
+        </Card>
+      ) : null}
 
       {/* Eligible Active Offers */}
       <section className="space-y-3">
@@ -236,35 +241,37 @@ export function LiveAuctionView({ auctionId }: LiveAuctionViewProps) {
         />
       </section>
 
-      {/* My Bid Revision History */}
-      <section className="space-y-3">
-        <h3 className="text-lg font-bold text-brand-ink">
-          {t("auction.myRevisionsTitle")}
-        </h3>
-        <DataTable<BidRevisionPublicResponse>
-          columns={[
-            { key: "rev", header: "Rev", render: (row) => `#${row.revision_number}` },
-            {
-              key: "price",
-              header: "Price / kg",
-              render: (row) => <CurrencyDisplay paise={row.bid_price_paise_per_kg} />,
-            },
-            {
-              key: "qty",
-              header: "Requested",
-              render: (row) => <QuantityDisplay grams={row.requested_quantity_grams} />,
-            },
-            {
-              key: "time",
-              header: "Submitted (IST)",
-              render: (row) => formatIstDateTime(row.created_at, i18n.language),
-            },
-          ]}
-          rows={auction.my_bid_revisions}
-          getRowKey={(row) => row.id}
-          emptyTitle={t("common.noRecords")}
-        />
-      </section>
+      {/* My Bid Revision History (Buyer only) */}
+      {!readOnly ? (
+        <section className="space-y-3">
+          <h3 className="text-lg font-bold text-brand-ink">
+            {t("auction.myRevisionsTitle")}
+          </h3>
+          <DataTable<BidRevisionPublicResponse>
+            columns={[
+              { key: "rev", header: "Rev", render: (row) => `#${row.revision_number}` },
+              {
+                key: "price",
+                header: "Price / kg",
+                render: (row) => <CurrencyDisplay paise={row.bid_price_paise_per_kg} />,
+              },
+              {
+                key: "qty",
+                header: "Requested",
+                render: (row) => <QuantityDisplay grams={row.requested_quantity_grams} />,
+              },
+              {
+                key: "time",
+                header: "Submitted (IST)",
+                render: (row) => formatIstDateTime(row.created_at, i18n.language),
+              },
+            ]}
+            rows={auction.my_bid_revisions}
+            getRowKey={(row) => row.id}
+            emptyTitle={t("common.noRecords")}
+          />
+        </section>
+      ) : null}
     </div>
   );
 }

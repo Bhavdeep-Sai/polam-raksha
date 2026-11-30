@@ -24,10 +24,34 @@ export type PublicListingResponse = components["schemas"]["PublicListingResponse
   CropMetadataFields;
 export type FarmerListingDetailResponse = components["schemas"]["FarmerListingDetailResponse"] &
   CropMetadataFields;
-export type CropCatalogItem = components["schemas"]["CropCatalogItem"] & {
+export type CropCatalogItem = Omit<
+  components["schemas"]["CropCatalogItem"],
+  "is_active"
+> & {
   name_hi?: string | null;
   name_ta?: string | null;
+  is_active?: boolean;
 };
+export interface CreateCropRequest {
+  code: string;
+  name_en: string;
+  name_te: string;
+  name_hi?: string | null;
+  name_ta?: string | null;
+  unit_label_en?: string;
+  unit_label_te?: string;
+  default_shelf_life_hours: number;
+}
+export interface UpdateCropRequest {
+  name_en?: string;
+  name_te?: string;
+  name_hi?: string | null;
+  name_ta?: string | null;
+  unit_label_en?: string;
+  unit_label_te?: string;
+  default_shelf_life_hours?: number;
+  is_active?: boolean;
+}
 export type SchedulePreviewRequest = components["schemas"]["SchedulePreviewRequest"];
 export type SchedulePreviewResponse = components["schemas"]["SchedulePreviewResponse"];
 export type CreateListingRequest = components["schemas"]["CreateListingRequest"];
@@ -43,8 +67,45 @@ export type AuctionDetailResponse = components["schemas"]["AuctionDetailResponse
   };
 export type BidRevisionPublicResponse = components["schemas"]["BidRevisionPublicResponse"];
 export type PlaceBidRequest = components["schemas"]["PlaceBidRequest"];
-export type AllocationRunResponse = components["schemas"]["AllocationRunResponse"];
+export type AllocationRunResponse = components["schemas"]["AllocationRunResponse"] & {
+  is_rejected?: boolean;
+  rejected_at?: string | null;
+  rejection_reason?: string | null;
+};
 export type RunAllocationRequest = components["schemas"]["RunAllocationRequest"];
+export interface ApproveAllocationRequest {
+  consent_confirmed?: boolean;
+}
+export interface RejectAllocationRequest {
+  reason?: string;
+  consent_confirmed?: boolean;
+}
+export interface AuctionFilterParams {
+  crop_code?: string;
+  q?: string;
+  max_price_paise?: number;
+  min_qty_grams?: number;
+  status_filter?: string;
+  limit?: number;
+  offset?: number;
+}
+export interface BuyerBidSummaryResponse extends CropMetadataFields {
+  auction_id: string;
+  listing_id: string;
+  approx_location_label: string;
+  auction_status: string;
+  auction_ends_at: string;
+  spoilage_deadline_at: string;
+  available_quantity_grams: number;
+  current_reserve_paise_per_kg: number;
+  latest_bid: BidRevisionPublicResponse;
+  revisions: BidRevisionPublicResponse[];
+  is_eligible_for_reserve: boolean;
+  allocation_outcome: string;
+  order_id: string | null;
+  order_status: string | null;
+  allocated_quantity_grams: number | null;
+}
 export type IvrSessionResponse = components["schemas"]["IvrSessionResponse"];
 export type StartIvrSessionRequest = components["schemas"]["StartIvrSessionRequest"];
 export type DtmfInputRequest = components["schemas"]["DtmfInputRequest"];
@@ -52,11 +113,124 @@ export type ListingReceiptResponse = components["schemas"]["ListingReceiptRespon
 export type MapPointResponse = components["schemas"]["MapPointResponse"];
 export type MarketPriceResponse = components["schemas"]["MarketPriceResponse"];
 export type NotificationResponse = components["schemas"]["NotificationResponse"];
-export type AdminOperationalOverview = components["schemas"]["AdminOperationalOverview"];
+export type AdminOperationalOverview = components["schemas"]["AdminOperationalOverview"] & {
+  total_farmers_count?: number;
+  total_buyers_count?: number;
+  verified_buyers_count?: number;
+  active_operators_count?: number;
+  active_listings_count?: number;
+  pending_allocation_approvals_count?: number;
+  confirmed_orders_count?: number;
+  completed_collections_count?: number;
+  total_collected_grams?: number;
+  estimated_farmer_revenue_paise?: number;
+  reported_payments_paise?: number;
+};
+export interface AdminAuctionSummary extends CropMetadataFields {
+  id: string;
+  listing_id: string;
+  farmer_id: string;
+  farmer_name: string;
+  crop_id: string;
+  total_quantity_grams: number;
+  available_quantity_grams: number;
+  min_bid_paise_per_kg: number;
+  bids_count: number;
+  status: string;
+  starts_at: string;
+  ends_at: string;
+  collection_deadline_at: string;
+  allocation_status: string;
+  order_ids: string[];
+  is_simulated: boolean;
+}
+export interface AdminFailedCollectionSummary extends CropMetadataFields {
+  order_id: string;
+  listing_id: string;
+  farmer_id: string;
+  farmer_name: string;
+  buyer_id: string;
+  buyer_name: string;
+  affected_quantity_grams: number;
+  pickup_deadline_at: string;
+  failure_timestamp: string;
+  failure_classification: string;
+  failure_reason: string | null;
+  payment_status: string;
+  recovery_eligible: boolean;
+  recovery_status: string;
+}
+export interface AdminRecoverySummary extends CropMetadataFields {
+  original_order_id: string;
+  original_allocation_id: string;
+  listing_id: string;
+  farmer_name: string;
+  affected_quantity_grams: number;
+  recovery_trigger: string;
+  remaining_collection_deadline_at: string;
+  standby_buyers_count: number;
+  recovery_allocation_runs_count: number;
+  farmer_approval_status: string;
+  buyer_confirmation_status: string;
+  recovered_quantity_grams: number;
+  remaining_unallocated_grams: number;
+  final_outcome: string;
+  created_at: string;
+}
+export interface FarmerSelfProfileResponse {
+  farmer_id: string;
+  full_name: string;
+  preferred_language: string;
+  phone_number: string | null;
+  village: string;
+  mandal: string;
+  district: string;
+  state: string;
+  exact_pickup_address: string;
+  location_consent_given: boolean;
+}
+export interface FarmerSelfProfileUpdateRequest {
+  full_name?: string;
+  preferred_language?: "te" | "en" | "hi" | "ta";
+  village?: string;
+  mandal?: string;
+  district?: string;
+  state?: string;
+  exact_pickup_address?: string;
+  location_consent_given?: boolean;
+}
+export interface BuyerSelfProfileResponse {
+  buyer_id: string;
+  full_name: string;
+  preferred_language: string;
+  phone_number: string | null;
+  business_name: string;
+  buyer_type: string;
+  district: string;
+  state: string;
+  gstin: string | null;
+  verification_status: string;
+  is_restricted: boolean;
+  reliability_score: number;
+  is_active: boolean;
+}
+export interface BuyerSelfProfileUpdateRequest {
+  full_name?: string;
+  preferred_language?: "te" | "en" | "hi" | "ta";
+  business_name?: string;
+  buyer_type?: string;
+  district?: string;
+  state?: string;
+  gstin?: string | null;
+}
 export type AdminUserSummary = components["schemas"]["AdminUserSummary"];
 export type OperatorPermissionSummary = components["schemas"]["OperatorPermissionSummary"];
 export type DisputeCaseSummary = components["schemas"]["DisputeCaseSummary"];
-export type AuditEventSummary = components["schemas"]["AuditEventSummary"];
+export type AuditEventSummary = components["schemas"]["AuditEventSummary"] & {
+  actor_name?: string | null;
+  actor_role?: string | null;
+  farmer_name?: string | null;
+};
 export type ImpactAnalyticsResponse = components["schemas"]["ImpactAnalyticsResponse"];
 export type VerifyBuyerRequest = components["schemas"]["VerifyBuyerRequest"];
 export type UpdateUserStatusRequest = components["schemas"]["UpdateUserStatusRequest"];
@@ -281,7 +455,20 @@ export const apiClient = {
 
   getMe: (): Promise<UserSummary> => request<UserSummary>("/auth/me"),
 
-  getCrops: (): Promise<CropCatalogItem[]> => request<CropCatalogItem[]>("/crops"),
+  getCrops: (includeInactive = false): Promise<CropCatalogItem[]> =>
+    request<CropCatalogItem[]>(includeInactive ? "/crops?include_inactive=true" : "/crops"),
+
+  createCrop: (payload: CreateCropRequest): Promise<CropCatalogItem> =>
+    request<CropCatalogItem>("/crops", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  updateCrop: (cropId: string, payload: UpdateCropRequest): Promise<CropCatalogItem> =>
+    request<CropCatalogItem>(`/crops/${cropId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
 
   getPublicListings: (): Promise<PublicListingResponse[]> =>
     request<PublicListingResponse[]>("/listings"),
@@ -334,8 +521,25 @@ export const apiClient = {
       body: JSON.stringify(payload),
     }),
 
-  getOpenAuctions: (): Promise<AuctionDetailResponse[]> =>
-    request<AuctionDetailResponse[]>("/auctions"),
+  getOpenAuctions: (filters?: AuctionFilterParams): Promise<AuctionDetailResponse[]> => {
+    const params = new URLSearchParams();
+    if (filters?.crop_code) params.set("crop_code", filters.crop_code);
+    if (filters?.q) params.set("q", filters.q);
+    if (filters?.max_price_paise != null) {
+      params.set("max_price_paise", String(filters.max_price_paise));
+    }
+    if (filters?.min_qty_grams != null) {
+      params.set("min_qty_grams", String(filters.min_qty_grams));
+    }
+    if (filters?.status_filter) params.set("status_filter", filters.status_filter);
+    if (filters?.limit != null) params.set("limit", String(filters.limit));
+    if (filters?.offset != null) params.set("offset", String(filters.offset));
+    const qs = params.toString();
+    return request<AuctionDetailResponse[]>(`/auctions${qs ? `?${qs}` : ""}`);
+  },
+
+  getMyBids: (): Promise<BuyerBidSummaryResponse[]> =>
+    request<BuyerBidSummaryResponse[]>("/auctions/my-bids"),
 
   getAuctionDetail: (auctionId: string): Promise<AuctionDetailResponse> =>
     request<AuctionDetailResponse>(`/auctions/${auctionId}`),
@@ -361,10 +565,22 @@ export const apiClient = {
   getAuctionAllocations: (auctionId: string): Promise<AllocationRunResponse[]> =>
     request<AllocationRunResponse[]>(`/allocations/auctions/${auctionId}`),
 
-  approveAllocation: (runId: string): Promise<AllocationRunResponse> =>
+  approveAllocation: (
+    runId: string,
+    payload?: ApproveAllocationRequest,
+  ): Promise<AllocationRunResponse> =>
     request<AllocationRunResponse>(`/allocations/${runId}/approve`, {
       method: "POST",
-      body: JSON.stringify({}),
+      body: JSON.stringify(payload ?? {}),
+    }),
+
+  rejectAllocation: (
+    runId: string,
+    payload?: RejectAllocationRequest,
+  ): Promise<AllocationRunResponse> =>
+    request<AllocationRunResponse>(`/allocations/${runId}/reject`, {
+      method: "POST",
+      body: JSON.stringify(payload ?? {}),
     }),
 
   getAdminAllocationRuns: (): Promise<AllocationRunResponse[]> =>
@@ -401,6 +617,34 @@ export const apiClient = {
     request<NotificationResponse>(`/notifications/${notificationId}/acknowledge`, {
       method: "POST",
       body: JSON.stringify({}),
+    }),
+
+  acknowledgeAllNotifications: (): Promise<{ acknowledged_count: number }> =>
+    request<{ acknowledged_count: number }>("/notifications/acknowledge-all", {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+
+  getMyFarmerProfile: (): Promise<FarmerSelfProfileResponse> =>
+    request<FarmerSelfProfileResponse>("/farmers/me/profile"),
+
+  updateMyFarmerProfile: (
+    payload: FarmerSelfProfileUpdateRequest,
+  ): Promise<FarmerSelfProfileResponse> =>
+    request<FarmerSelfProfileResponse>("/farmers/me/profile", {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
+  getMyBuyerProfile: (): Promise<BuyerSelfProfileResponse> =>
+    request<BuyerSelfProfileResponse>("/buyers/me/profile"),
+
+  updateMyBuyerProfile: (
+    payload: BuyerSelfProfileUpdateRequest,
+  ): Promise<BuyerSelfProfileResponse> =>
+    request<BuyerSelfProfileResponse>("/buyers/me/profile", {
+      method: "PATCH",
+      body: JSON.stringify(payload),
     }),
 
   getAdminOverview: (): Promise<AdminOperationalOverview> =>
@@ -445,10 +689,42 @@ export const apiClient = {
       body: JSON.stringify(payload),
     }),
 
-  getAdminAuditEvents: (action?: string): Promise<AuditEventSummary[]> =>
-    request<AuditEventSummary[]>(
-      action ? `/admin/audit-events?action=${encodeURIComponent(action)}` : "/admin/audit-events",
-    ),
+  getAdminAuctions: (params?: {
+    q?: string;
+    crop_code?: string;
+    status_filter?: string;
+  }): Promise<AdminAuctionSummary[]> => {
+    const sp = new URLSearchParams();
+    if (params?.q) sp.set("q", params.q);
+    if (params?.crop_code) sp.set("crop_code", params.crop_code);
+    if (params?.status_filter) sp.set("status_filter", params.status_filter);
+    const qs = sp.toString();
+    return request<AdminAuctionSummary[]>(`/admin/auctions${qs ? `?${qs}` : ""}`);
+  },
+
+  getAdminFailedCollections: (params?: {
+    q?: string;
+    classification?: string;
+  }): Promise<AdminFailedCollectionSummary[]> => {
+    const sp = new URLSearchParams();
+    if (params?.q) sp.set("q", params.q);
+    if (params?.classification) sp.set("classification", params.classification);
+    const qs = sp.toString();
+    return request<AdminFailedCollectionSummary[]>(
+      `/admin/failed-collections${qs ? `?${qs}` : ""}`,
+    );
+  },
+
+  getAdminRecoveries: (): Promise<AdminRecoverySummary[]> =>
+    request<AdminRecoverySummary[]>("/admin/recovery"),
+
+  getAdminAuditEvents: (action?: string, q?: string): Promise<AuditEventSummary[]> => {
+    const sp = new URLSearchParams();
+    if (action) sp.set("action", action);
+    if (q) sp.set("q", q);
+    const qs = sp.toString();
+    return request<AuditEventSummary[]>(`/admin/audit-events${qs ? `?${qs}` : ""}`);
+  },
 
   getImpactAnalytics: (params: {
     start_date?: string;

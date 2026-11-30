@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 import {
@@ -32,6 +33,7 @@ export function getDefaultRouteForRole(role: UserRole): string {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<UserSummary | null>(null);
   const [isBootstrapping, setIsBootstrapping] = useState(true);
 
@@ -67,8 +69,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = async (): Promise<void> => {
-    await apiClient.logout();
-    setUser(null);
+    try {
+      await apiClient.logout();
+    } catch {
+      // Ensure local session and cache are always cleared even if server revocation fails.
+    } finally {
+      setAccessToken(null);
+      setUser(null);
+      queryClient.clear();
+    }
   };
 
   return (

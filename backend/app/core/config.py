@@ -48,6 +48,7 @@ class Settings(BaseSettings):
     mongodb_uri: str = "mongodb://localhost:27018/polamraksha?directConnection=true"
     mongodb_db: str = "polamraksha"
     worker_poll_interval_seconds: int = Field(default=10, ge=1, le=3600)
+    run_in_process_worker: bool = False
     demo_mode_enabled: bool = False
     enable_demo_seed: bool = False
     demo_auction_duration_seconds: int = Field(default=120, ge=15, le=3600)

@@ -390,8 +390,8 @@ export function ProduceRegistrationForm({
           </AccessibleFormField>
         ) : null}
 
-        {/* Grade, Harvest Time, Transport */}
-        <div className="grid gap-4 sm:grid-cols-3">
+        {/* Grade & Harvest Time */}
+        <div className="grid gap-4 sm:grid-cols-2">
           <AccessibleFormField
             id="listing-grade"
             label={t("farmerForm.qualityLabel")}
@@ -417,19 +417,6 @@ export function ProduceRegistrationForm({
               type="datetime-local"
               {...register("harvested_at_local")}
             />
-          </AccessibleFormField>
-
-          <AccessibleFormField
-            id="listing-transport"
-            label={t("farmerForm.transportLabel")}
-          >
-            <select
-              id="listing-transport"
-              className="min-h-11 w-full rounded-lg border-2 border-brand-border bg-white px-3 py-2 text-base text-brand-ink"
-              {...register("transport_responsibility")}
-            >
-              <option value="BUYER_PICKUP">{t("farmerForm.transportBuyer")}</option>
-            </select>
           </AccessibleFormField>
         </div>
 

@@ -1,5 +1,6 @@
+import asyncio
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import APIRouter, FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -17,6 +18,7 @@ from app.modules.auctions.router import router as auctions_router
 from app.modules.auctions.router import ws_router as auctions_ws_router
 from app.modules.auth.router import router as auth_router
 from app.modules.demo.router import router as demo_router
+from app.modules.farmers.router import buyers_router
 from app.modules.farmers.router import router as farmers_router
 from app.modules.ivr.router import exotel_router as ivr_exotel_router
 from app.modules.ivr.router import router as ivr_router
@@ -28,18 +30,36 @@ from app.modules.notifications.router import router as notifications_router
 from app.modules.notifications.router import ws_router as notifications_ws_router
 from app.modules.orders.router import router as orders_router
 from app.modules.system.router import router as system_router
+from app.workers.runner import run_worker_cycle_loop
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """Initialize MongoDB collections/indexes on startup and close clients on shutdown."""
+    settings = get_settings()
     db = get_database()
     await apply_migrations(db)
-    if get_settings().app_env != "test":
+    if settings.app_env != "test":
         await ensure_default_crop_catalog(db)
+
+    worker_stop = asyncio.Event()
+    worker_task: asyncio.Task[None] | None = None
+    if settings.run_in_process_worker and settings.app_env != "test":
+        worker_task = asyncio.create_task(
+            run_worker_cycle_loop(
+                poll_interval_seconds=settings.worker_poll_interval_seconds,
+                stop_event=worker_stop,
+            )
+        )
+
     try:
         yield
     finally:
+        worker_stop.set()
+        if worker_task is not None:
+            worker_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await worker_task
         await close_mongo_clients()
 
 
@@ -89,6 +109,7 @@ def create_app() -> FastAPI:
     api_v1_router.include_router(system_router)
     api_v1_router.include_router(auth_router)
     api_v1_router.include_router(farmers_router)
+    api_v1_router.include_router(buyers_router)
     api_v1_router.include_router(crops_router)
     api_v1_router.include_router(listings_router)
     api_v1_router.include_router(auctions_router)

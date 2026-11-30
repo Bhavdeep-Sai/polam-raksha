@@ -97,6 +97,12 @@ export function LandingPage() {
         >
           {t("landing.howTitle")}
         </h2>
+        <div className="rounded-lg border border-brand-primary/20 bg-brand-muted/50 px-4 py-3 text-sm font-semibold text-brand-ink">
+          {t(
+            "landing.workflowStrip",
+            "List Produce → Receive Bids → Intelligent Allocation → Approve → Collect",
+          )}
+        </div>
         <div className="grid gap-5 md:grid-cols-3">
           <Card className="space-y-2">
             <Sprout className="h-6 w-6 text-brand-primary" aria-hidden="true" />

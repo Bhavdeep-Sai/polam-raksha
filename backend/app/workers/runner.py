@@ -21,6 +21,24 @@ def _handle_shutdown(signum: int, _frame: FrameType | None) -> None:
     _running = False
 
 
+async def run_worker_cycle_loop(
+    *,
+    poll_interval_seconds: int,
+    stop_event: asyncio.Event | None = None,
+) -> None:
+    """Poll MongoDB for due background jobs until stopped."""
+    db = get_database()
+    while _running and (stop_event is None or not stop_event.is_set()):
+        try:
+            processed = await process_due_jobs(db)
+            if processed > 0:
+                logger.info("Worker processed %d due jobs", processed)
+        except PyMongoError as exc:
+            logger.warning("Worker job cycle failed: %s", exc)
+
+        await asyncio.sleep(poll_interval_seconds)
+
+
 async def run_worker_async() -> None:
     """Run the PolamRaksha async background worker loop against MongoDB."""
     settings = get_settings()
@@ -38,15 +56,9 @@ async def run_worker_async() -> None:
     db = get_database()
     try:
         await apply_migrations(db)
-        while _running:
-            try:
-                processed = await process_due_jobs(db)
-                if processed > 0:
-                    logger.info("Worker processed %d due jobs", processed)
-            except PyMongoError as exc:
-                logger.warning("Worker job cycle failed: %s", exc)
-
-            await asyncio.sleep(settings.worker_poll_interval_seconds)
+        await run_worker_cycle_loop(
+            poll_interval_seconds=settings.worker_poll_interval_seconds
+        )
     finally:
         await close_mongo_clients()
 
