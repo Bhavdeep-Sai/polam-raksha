@@ -286,13 +286,13 @@ sequenceDiagram
 Implemented in [`backend/app/modules/allocation/solver.py`](backend/app/modules/allocation/solver.py) (`cp-sat-v1.0`) using **Google OR-Tools CP-SAT** (`ortools.sat.python.cp_model`), pure and framework-independent:
 
 - **Units:** Integer **paise** for money and integer **1 kg (`1000 g`)** increments for allocation quantities (sub-kg remainders are explicitly tracked in `unallocated_quantity_grams`).
-- **Inputs:** Available whole kilograms $A_{\text{kg}} = \lfloor \text{available\_quantity\_grams} / 1000 \rfloor$, reserve price, and each eligible buyer offer $i \in E$ with unit bid price $p_i \ge \text{reserve\_price}$, MOQ $l_i$, max quantity $u_i$, collection feasibility ($\text{estimated\_collection\_at}_i \le \text{hard\_collection\_deadline}$), and reliability threshold. Under strict farm-gate pricing, farmer-paid transport deductions $v_i, f_i = 0$.
-- **Decision Variables:** $y_i \in \{0, 1\}$ (buyer selected) and $q_i \in \mathbb{Z}_{\ge 0}$ (kg allocated to buyer $i$).
+- **Inputs:** Available whole kilograms $A_{\text{kg}} = \lfloor \text{available quantity (g)} / 1000 \rfloor$ (from `available_quantity_grams`), reserve price $R$, and each eligible buyer offer $i \in E$ with unit bid price $p_i \ge R$, MOQ $l_i$, max quantity $u_i$, collection feasibility ($t_i \le T_{\text{hard}}$ for `estimated_collection_at <= hard_collection_deadline`), and reliability threshold. Under strict farm-gate pricing, farmer-paid transport deductions $v_i, f_i = 0$.
+- **Decision Variables:** $y_i \in \lbrace 0, 1 \rbrace$ (buyer selected) and $q_i \in \mathbb{Z}_{\ge 0}$ (kg allocated to buyer $i$).
 - **Constraints:**
   - Linking & MOQ/Cap: $l_i \cdot y_i \le q_i \le u_i \cdot y_i \quad \forall i \in E$
   - Inventory Cap: $\sum_{i \in E} q_i \le A_{\text{kg}}$
 - **Lexicographic Objectives:**
-  - `REVENUE_FIRST`: (1) Maximize net revenue $\sum (p_i - v_i) q_i - f_i y_i$, (2) Maximize allocated kg $\sum q_i$, (3) Maximize reliability-weighted quantity $\sum \text{reliability\_score}_i \cdot q_i$.
+  - `REVENUE_FIRST`: (1) Maximize net revenue $\sum (p_i - v_i) q_i - f_i y_i$, (2) Maximize allocated kg $\sum q_i$, (3) Maximize reliability-weighted quantity $\sum r_i \cdot q_i$ (where $r_i$ is `reliability_score`).
   - `RESCUE_FIRST`: (1) Maximize allocated kg $\sum q_i$, (2) Maximize net revenue, (3) Maximize reliability-weighted quantity.
 
 ### Why Optimization Beats Single-Winner Selection (Illustrative Example)
