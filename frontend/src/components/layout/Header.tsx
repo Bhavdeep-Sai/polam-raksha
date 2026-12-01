@@ -24,16 +24,16 @@ function HeaderNotificationsButton() {
     <>
       <Button
         type="button"
-        variant="outline"
+        variant="ghost"
         size="sm"
         aria-label={t("notifications.title", "Notifications & Alerts")}
         onClick={() => setOpen(true)}
-        className="relative"
+        className="relative h-10 w-10 rounded-full p-0"
       >
-        <Bell className="h-4 w-4" aria-hidden="true" />
+        <Bell className="h-5 w-5 text-brand-ink" aria-hidden="true" />
         {unreadCount > 0 ? (
-          <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-primary px-1 text-[11px] font-bold text-white">
-            {unreadCount}
+          <span className="absolute right-1 top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-primary px-1 text-[10px] font-bold leading-none text-white ring-2 ring-brand-surface">
+            {unreadCount > 99 ? "99+" : unreadCount}
           </span>
         ) : null}
       </Button>
@@ -88,8 +88,8 @@ export function Header({ navItems = [] }: HeaderProps) {
 
   return (
     <header className="sticky top-0 z-30 border-b border-brand-border bg-brand-surface">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3">
-        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:flex-nowrap sm:gap-3 sm:px-4 sm:py-3">
+        <div className="order-1 flex min-w-0 items-center gap-2 sm:gap-3">
           {navItems.length > 0 ? (
             <Button
               type="button"
@@ -123,7 +123,7 @@ export function Header({ navItems = [] }: HeaderProps) {
                 src="/logo-text.png"
                 alt=""
                 aria-hidden="true"
-                className="h-5 w-auto max-w-[150px] object-contain sm:h-6 sm:max-w-[190px]"
+                className="h-6 w-auto max-w-[170px] object-contain sm:h-7 sm:max-w-[200px]"
               />
               <span className="sr-only">{t("appName")}</span>
               <span className="hidden text-xs font-medium text-brand-ink-muted sm:block">
@@ -133,11 +133,10 @@ export function Header({ navItems = [] }: HeaderProps) {
           </Link>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+        <div className="order-2 flex shrink-0 items-center gap-1.5 sm:order-3 sm:gap-2">
           {isAuthenticated && user ? (
             <HeaderNotificationsButton />
           ) : null}
-          <LanguageSwitcher />
           {isAuthenticated && user ? (
             <>
               <span className="hidden rounded-md border border-brand-border bg-brand-muted px-2.5 py-1 text-xs font-bold text-brand-ink md:inline-block">
@@ -172,6 +171,10 @@ export function Header({ navItems = [] }: HeaderProps) {
               </Link>
             </div>
           )}
+        </div>
+
+        <div className="order-3 flex basis-full justify-end sm:order-2 sm:ml-auto sm:basis-auto">
+          <LanguageSwitcher />
         </div>
       </div>
 

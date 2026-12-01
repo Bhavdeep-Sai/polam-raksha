@@ -1,13 +1,14 @@
 import { Languages } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { Select } from "@/components/ui/select";
 import { setAppLanguage, type SupportedLocale } from "@/lib/i18n";
 
-const LANGUAGE_OPTIONS: Array<{ code: SupportedLocale; label: string }> = [
-  { code: "te", label: "తెలుగు" },
-  { code: "en", label: "English" },
-  { code: "hi", label: "हिन्दी" },
-  { code: "ta", label: "தமிழ்" },
+const LANGUAGE_OPTIONS: Array<{ value: SupportedLocale; label: string }> = [
+  { value: "te", label: "తెలుగు" },
+  { value: "en", label: "English" },
+  { value: "hi", label: "हिन्दी" },
+  { value: "ta", label: "தமிழ்" },
 ];
 
 export function LanguageSwitcher() {
@@ -21,20 +22,12 @@ export function LanguageSwitcher() {
         : "en";
 
   return (
-    <div className="inline-flex items-center gap-1.5 rounded-lg border border-brand-border bg-white px-2.5 py-1">
-      <Languages className="h-4 w-4 shrink-0 text-brand-primary" aria-hidden="true" />
-      <select
-        aria-label={t("languageLabel")}
-        value={currentLang}
-        onChange={(e) => setAppLanguage(e.target.value as SupportedLocale)}
-        className="min-h-8 bg-transparent pr-1 text-sm font-semibold text-brand-ink focus:outline-none"
-      >
-        {LANGUAGE_OPTIONS.map((opt) => (
-          <option key={opt.code} value={opt.code}>
-            {opt.label}
-          </option>
-        ))}
-      </select>
-    </div>
+    <Select
+      ariaLabel={t("languageLabel")}
+      value={currentLang}
+      onChange={(val) => setAppLanguage(val as SupportedLocale)}
+      options={LANGUAGE_OPTIONS}
+      leadingIcon={<Languages className="h-4 w-4 text-brand-primary" aria-hidden="true" />}
+    />
   );
 }

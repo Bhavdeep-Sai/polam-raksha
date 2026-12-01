@@ -8,6 +8,7 @@ import { StatusBadge } from "@/components/common/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import {
   useMyBuyerProfileQuery,
   useMyFarmerProfileQuery,
@@ -133,18 +134,18 @@ export function FarmerProfileView() {
               </div>
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-brand-ink">{t("profile.languageLabel", "Preferred Language")}</label>
-                <select
-                  className="h-10 w-full rounded-lg border border-brand-border bg-white px-3 text-sm"
+                <Select
                   value={preferredLanguage}
-                  onChange={(e) =>
-                    setPreferredLanguage(e.target.value as "te" | "en" | "hi" | "ta")
+                  onChange={(val) =>
+                    setPreferredLanguage(val as "te" | "en" | "hi" | "ta")
                   }
-                >
-                  <option value="te">తెలుగు (te)</option>
-                  <option value="en">English (en)</option>
-                  <option value="hi">हिन्दी (hi)</option>
-                  <option value="ta">தமிழ் (ta)</option>
-                </select>
+                  options={[
+                    { value: "te", label: "తెలుగు (te)" },
+                    { value: "en", label: "English (en)" },
+                    { value: "hi", label: "हिन्दी (hi)" },
+                    { value: "ta", label: "தமிழ் (ta)" },
+                  ]}
+                />
               </div>
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-brand-ink">{t("profile.villageLabel", "Village")}</label>
@@ -319,18 +320,18 @@ export function BuyerProfileView() {
               </div>
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-brand-ink">{t("profile.languageLabel", "Preferred Language")}</label>
-                <select
-                  className="h-10 w-full rounded-lg border border-brand-border bg-white px-3 text-sm"
+                <Select
                   value={preferredLanguage}
-                  onChange={(e) =>
-                    setPreferredLanguage(e.target.value as "te" | "en" | "hi" | "ta")
+                  onChange={(val) =>
+                    setPreferredLanguage(val as "te" | "en" | "hi" | "ta")
                   }
-                >
-                  <option value="en">English (en)</option>
-                  <option value="te">తెలుగు (te)</option>
-                  <option value="hi">हिन्दी (hi)</option>
-                  <option value="ta">தமிழ் (ta)</option>
-                </select>
+                  options={[
+                    { value: "en", label: "English (en)" },
+                    { value: "te", label: "తెలుగు (te)" },
+                    { value: "hi", label: "हिन्दी (hi)" },
+                    { value: "ta", label: "தமிழ் (ta)" },
+                  ]}
+                />
               </div>
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-brand-ink">{t("profile.businessNameLabel", "Business Name")}</label>

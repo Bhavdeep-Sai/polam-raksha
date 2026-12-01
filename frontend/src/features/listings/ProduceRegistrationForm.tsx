@@ -14,6 +14,7 @@ import { VoicePrompt } from "@/components/common/VoicePrompt";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import {
   useCreateListingMutation,
   useCropsQuery,
@@ -151,6 +152,7 @@ export function ProduceRegistrationForm({
   const selectedCropId = watch("crop_id");
   const quantityValue = watch("quantity_value") || 0;
   const quantityUnit = watch("quantity_unit");
+  const qualityGrade = watch("quality_grade");
   const floorRupees = watch("floor_price_rupees_per_kg") || 0;
   const urgencyOption = watch("urgency_option");
   const customDeadlineLocal = watch("custom_deadline_local");
@@ -315,14 +317,15 @@ export function ProduceRegistrationForm({
             label={t("farmerForm.unitLabel")}
             required
           >
-            <select
+            <Select
               id="listing-unit"
-              className="min-h-11 w-full rounded-lg border-2 border-brand-border bg-white px-3 py-2 text-base text-brand-ink"
-              {...register("quantity_unit")}
-            >
-              <option value="KG">{t("farmerForm.unitKg")}</option>
-              <option value="QUINTAL">{t("farmerForm.unitQuintal")}</option>
-            </select>
+              value={quantityUnit}
+              onChange={(val) => setValue("quantity_unit", val as "KG" | "QUINTAL")}
+              options={[
+                { value: "KG", label: t("farmerForm.unitKg") },
+                { value: "QUINTAL", label: t("farmerForm.unitQuintal") },
+              ]}
+            />
           </AccessibleFormField>
 
           <AccessibleFormField
@@ -396,15 +399,18 @@ export function ProduceRegistrationForm({
             id="listing-grade"
             label={t("farmerForm.qualityLabel")}
           >
-            <select
+            <Select
               id="listing-grade"
-              className="min-h-11 w-full rounded-lg border-2 border-brand-border bg-white px-3 py-2 text-base text-brand-ink"
-              {...register("quality_grade")}
-            >
-              <option value="GRADE_A">{t("farmerForm.gradeA")}</option>
-              <option value="GRADE_B">{t("farmerForm.gradeB")}</option>
-              <option value="STANDARD">{t("farmerForm.gradeStandard")}</option>
-            </select>
+              value={qualityGrade}
+              onChange={(val) =>
+                setValue("quality_grade", val as "GRADE_A" | "GRADE_B" | "STANDARD")
+              }
+              options={[
+                { value: "GRADE_A", label: t("farmerForm.gradeA") },
+                { value: "GRADE_B", label: t("farmerForm.gradeB") },
+                { value: "STANDARD", label: t("farmerForm.gradeStandard") },
+              ]}
+            />
           </AccessibleFormField>
 
           <AccessibleFormField

@@ -20,6 +20,7 @@ import { ProduceMap } from "@/features/logistics/ProduceMap";
 import { OrdersPanel } from "@/features/orders/OrdersPanel";
 import { BuyerProfileView } from "@/features/profiles/ProfilePages";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import {
   useCropsQuery,
   useMyBidsQuery,
@@ -135,25 +136,25 @@ function AuctionFilterCard({
       <div
         className={`grid grid-cols-2 gap-2 sm:gap-3 ${includeStatus ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}
       >
-        <select
-          aria-label={t("buyer.filterCropLabel", "Crop")}
-          className="h-10 rounded-lg border border-brand-border bg-white px-3 text-sm text-brand-ink"
+        <Select
+          ariaLabel={t("buyer.filterCropLabel", "Crop")}
           value={cropCode}
-          onChange={(e) => updateParam("crop", e.target.value)}
-        >
-          <option value="">{t("buyer.allCrops", "All Crops")}</option>
-          {(cropsQuery.data ?? []).map((c) => (
-            <option key={c.id} value={c.code}>
-              {i18n.language.startsWith("te") && c.name_te
-                ? c.name_te
-                : i18n.language.startsWith("hi") && c.name_hi
-                  ? c.name_hi
-                  : i18n.language.startsWith("ta") && c.name_ta
-                    ? c.name_ta
-                    : c.name_en}
-            </option>
-          ))}
-        </select>
+          onChange={(val) => updateParam("crop", val)}
+          options={[
+            { value: "", label: t("buyer.allCrops", "All Crops") },
+            ...(cropsQuery.data ?? []).map((c) => ({
+              value: c.code,
+              label:
+                i18n.language.startsWith("te") && c.name_te
+                  ? c.name_te
+                  : i18n.language.startsWith("hi") && c.name_hi
+                    ? c.name_hi
+                    : i18n.language.startsWith("ta") && c.name_ta
+                      ? c.name_ta
+                      : c.name_en,
+            })),
+          ]}
+        />
 
         <Input
           aria-label={t("buyer.searchCropOrLocation", "Search by crop or location...")}
@@ -183,16 +184,16 @@ function AuctionFilterCard({
         />
 
         {includeStatus ? (
-          <select
-            aria-label={t("buyer.filterStatusLabel", "Auction Status")}
-            className="h-10 rounded-lg border border-brand-border bg-white px-3 text-sm text-brand-ink"
+          <Select
+            ariaLabel={t("buyer.filterStatusLabel", "Auction Status")}
             value={statusFilter}
-            onChange={(e) => updateParam("status", e.target.value)}
-          >
-            <option value="">{t("buyer.allStatuses", "All Active Statuses")}</option>
-            <option value="OPEN">OPEN</option>
-            <option value="CLOSING">CLOSING</option>
-          </select>
+            onChange={(val) => updateParam("status", val)}
+            options={[
+              { value: "", label: t("buyer.allStatuses", "All Active Statuses") },
+              { value: "OPEN", label: "OPEN" },
+              { value: "CLOSING", label: "CLOSING" },
+            ]}
+          />
         ) : null}
       </div>
 

@@ -16,6 +16,7 @@ import { ProduceCard } from "@/components/common/ProduceCard";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import {
   AllocationProposalPanel,
   ReadOnlyAuctionModal,
@@ -59,6 +60,8 @@ function OperatorRegisterHome() {
     register,
     handleSubmit,
     reset,
+    watch,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<OnboardValues>({
     resolver: zodResolver(onboardSchema),
@@ -122,16 +125,19 @@ function OperatorRegisterHome() {
               id="op-farmer-lang"
               label={t("operatorForm.preferredLangLabel")}
             >
-              <select
+              <Select
                 id="op-farmer-lang"
-                className="min-h-11 w-full rounded-lg border-2 border-brand-border bg-white px-3 py-2 text-base text-brand-ink"
-                {...register("preferred_language")}
-              >
-                <option value="te">తెలుగు</option>
-                <option value="en">English</option>
-                <option value="hi">हिन्दी</option>
-                <option value="ta">தமிழ்</option>
-              </select>
+                value={watch("preferred_language")}
+                onChange={(val) =>
+                  setValue("preferred_language", val as "te" | "en" | "hi" | "ta")
+                }
+                options={[
+                  { value: "te", label: "తెలుగు" },
+                  { value: "en", label: "English" },
+                  { value: "hi", label: "हिन्दी" },
+                  { value: "ta", label: "தமிழ்" },
+                ]}
+              />
             </AccessibleFormField>
           </div>
 
@@ -163,15 +169,21 @@ function OperatorRegisterHome() {
             id="op-consent-method"
             label={t("operatorForm.consentMethodLabel")}
           >
-            <select
+            <Select
               id="op-consent-method"
-              className="min-h-11 w-full rounded-lg border-2 border-brand-border bg-white px-3 py-2 text-base text-brand-ink"
-              {...register("consent_method")}
-            >
-              <option value="IN_PERSON_VERBAL">{t("operatorForm.consentVerbal")}</option>
-              <option value="KEYPAD_PIN">{t("operatorForm.consentPin")}</option>
-              <option value="SIGNED_FORM">{t("operatorForm.consentSigned")}</option>
-            </select>
+              value={watch("consent_method")}
+              onChange={(val) =>
+                setValue(
+                  "consent_method",
+                  val as "IN_PERSON_VERBAL" | "KEYPAD_PIN" | "SIGNED_FORM",
+                )
+              }
+              options={[
+                { value: "IN_PERSON_VERBAL", label: t("operatorForm.consentVerbal") },
+                { value: "KEYPAD_PIN", label: t("operatorForm.consentPin") },
+                { value: "SIGNED_FORM", label: t("operatorForm.consentSigned") },
+              ]}
+            />
           </AccessibleFormField>
 
           <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-brand-border bg-brand-bg px-3 py-2 text-sm font-medium text-brand-ink">
@@ -226,18 +238,15 @@ function OperatorListProduceView() {
               label={t("operatorForm.selectFarmerLabel")}
               required
             >
-              <select
+              <Select
                 id="op-select-farmer"
                 value={activeFarmerId}
-                onChange={(e) => setSelectedFarmerId(e.target.value)}
-                className="min-h-11 w-full rounded-lg border-2 border-brand-border bg-white px-3 py-2 text-base text-brand-ink"
-              >
-                {farmers.map((f) => (
-                  <option key={f.farmer_id} value={f.farmer_id}>
-                    {f.full_name} — {f.village}, {f.district}
-                  </option>
-                ))}
-              </select>
+                onChange={setSelectedFarmerId}
+                options={farmers.map((f) => ({
+                  value: f.farmer_id,
+                  label: `${f.full_name} — ${f.village}, ${f.district}`,
+                }))}
+              />
             </AccessibleFormField>
           </Card>
 

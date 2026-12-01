@@ -41,8 +41,13 @@ describe("PolamRaksha Frontend", () => {
       expect(screen.getByText("Tadikonda Mandal, Guntur")).toBeInTheDocument();
     });
 
-    const langSelect = screen.getByRole("combobox", { name: /భాష|Language|भाषा|மொழி/i });
-    fireEvent.change(langSelect, { target: { value: "en" } });
+    const selectLanguage = (optionLabel: string) => {
+      const langSelect = screen.getByRole("combobox", { name: /భాష|Language|भाषा|மொழி/i });
+      fireEvent.click(langSelect);
+      fireEvent.click(screen.getByRole("option", { name: optionLabel }));
+    };
+
+    selectLanguage("English");
 
     await waitFor(() => {
       expect(
@@ -50,17 +55,17 @@ describe("PolamRaksha Frontend", () => {
       ).toBeInTheDocument();
     });
 
-    fireEvent.change(langSelect, { target: { value: "hi" } });
+    selectLanguage("हिन्दी");
     await waitFor(() => {
       expect(screen.getByText("पोलमरक्षा")).toBeInTheDocument();
     });
 
-    fireEvent.change(langSelect, { target: { value: "ta" } });
+    selectLanguage("தமிழ்");
     await waitFor(() => {
       expect(screen.getByText("பொலம்ரக்ஷா")).toBeInTheDocument();
     });
 
-    fireEvent.change(langSelect, { target: { value: "te" } });
+    selectLanguage("తెలుగు");
     await waitFor(() => {
       expect(screen.getByText("పొలంరక్ష")).toBeInTheDocument();
     });

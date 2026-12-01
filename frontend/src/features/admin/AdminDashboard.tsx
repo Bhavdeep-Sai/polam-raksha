@@ -24,6 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { AdminCropsView } from "@/features/admin/AdminCropsView";
 import { DemoControlPanel } from "@/features/admin/DemoControlPanel";
 import { ImpactAnalyticsView } from "@/features/analytics/ImpactAnalyticsView";
@@ -248,39 +249,39 @@ function AdminOperationsView() {
             value={userSearch}
             onChange={(e) => setUserSearch(e.target.value)}
           />
-          <select
-            aria-label={t("admin.filterRoleLabel", "Role")}
-            className="h-10 rounded-lg border border-brand-border bg-white px-3 text-sm"
+          <Select
+            ariaLabel={t("admin.filterRoleLabel", "Role")}
             value={roleFilter}
-            onChange={(e) => setRoleFilter(e.target.value)}
-          >
-            <option value="">{t("admin.allRoles", "All Roles")}</option>
-            <option value="FARMER">{t("roles.FARMER")}</option>
-            <option value="BUYER">{t("roles.BUYER")}</option>
-            <option value="OPERATOR">{t("roles.OPERATOR")}</option>
-            <option value="ADMIN">{t("roles.ADMIN")}</option>
-          </select>
-          <select
-            aria-label={t("admin.filterStatusLabel", "Account Status")}
-            className="h-10 rounded-lg border border-brand-border bg-white px-3 text-sm"
+            onChange={setRoleFilter}
+            options={[
+              { value: "", label: t("admin.allRoles", "All Roles") },
+              { value: "FARMER", label: t("roles.FARMER") },
+              { value: "BUYER", label: t("roles.BUYER") },
+              { value: "OPERATOR", label: t("roles.OPERATOR") },
+              { value: "ADMIN", label: t("roles.ADMIN") },
+            ]}
+          />
+          <Select
+            ariaLabel={t("admin.filterStatusLabel", "Account Status")}
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-          >
-            <option value="">{t("admin.allAccountStatuses", "All Account Statuses")}</option>
-            <option value="ACTIVE">{t("admin.activeOnly", "Active")}</option>
-            <option value="INACTIVE">{t("admin.inactiveOnly", "Inactive")}</option>
-          </select>
-          <select
-            aria-label={t("admin.filterVerificationLabel", "Buyer Verification")}
-            className="h-10 rounded-lg border border-brand-border bg-white px-3 text-sm"
+            onChange={setStatusFilter}
+            options={[
+              { value: "", label: t("admin.allAccountStatuses", "All Account Statuses") },
+              { value: "ACTIVE", label: t("admin.activeOnly", "Active") },
+              { value: "INACTIVE", label: t("admin.inactiveOnly", "Inactive") },
+            ]}
+          />
+          <Select
+            ariaLabel={t("admin.filterVerificationLabel", "Buyer Verification")}
             value={verificationFilter}
-            onChange={(e) => setVerificationFilter(e.target.value)}
-          >
-            <option value="">{t("admin.allVerifications", "All Verification States")}</option>
-            <option value="VERIFIED">VERIFIED</option>
-            <option value="PENDING">PENDING</option>
-            <option value="REJECTED">REJECTED</option>
-          </select>
+            onChange={setVerificationFilter}
+            options={[
+              { value: "", label: t("admin.allVerifications", "All Verification States") },
+              { value: "VERIFIED", label: "VERIFIED" },
+              { value: "PENDING", label: "PENDING" },
+              { value: "REJECTED", label: "REJECTED" },
+            ]}
+          />
         </div>
 
         {usersQuery.isPending ? (
@@ -485,30 +486,29 @@ function AdminAuctionsView() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <select
-          className="h-10 rounded-lg border border-brand-border bg-white px-3 text-sm"
+        <Select
           value={cropCode}
-          onChange={(e) => setCropCode(e.target.value)}
-        >
-          <option value="">{t("buyer.allCrops")}</option>
-          {(cropsQuery.data ?? []).map((c) => (
-            <option key={c.id} value={c.code}>
-              {c.name_en}
-            </option>
-          ))}
-        </select>
-        <select
-          className="h-10 rounded-lg border border-brand-border bg-white px-3 text-sm"
+          onChange={setCropCode}
+          options={[
+            { value: "", label: t("buyer.allCrops") },
+            ...(cropsQuery.data ?? []).map((c) => ({
+              value: c.code,
+              label: c.name_en,
+            })),
+          ]}
+        />
+        <Select
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-        >
-          <option value="">{t("buyer.allStatuses")}</option>
-          <option value="OPEN">OPEN</option>
-          <option value="CLOSING">CLOSING</option>
-          <option value="CLOSED">CLOSED</option>
-          <option value="SETTLED">SETTLED</option>
-          <option value="CANCELLED">CANCELLED</option>
-        </select>
+          onChange={setStatusFilter}
+          options={[
+            { value: "", label: t("buyer.allStatuses") },
+            { value: "OPEN", label: "OPEN" },
+            { value: "CLOSING", label: "CLOSING" },
+            { value: "CLOSED", label: "CLOSED" },
+            { value: "SETTLED", label: "SETTLED" },
+            { value: "CANCELLED", label: "CANCELLED" },
+          ]}
+        />
       </Card>
 
       {query.isPending ? (
@@ -612,17 +612,17 @@ function AdminFailedCollectionsView() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <select
-          className="h-10 rounded-lg border border-brand-border bg-white px-3 text-sm"
+        <Select
           value={classification}
-          onChange={(e) => setClassification(e.target.value)}
-        >
-          <option value="">{t("admin.allClassifications", "All Classifications")}</option>
-          <option value="CANCELLED_BY_BUYER">CANCELLED_BY_BUYER</option>
-          <option value="MISSED_COLLECTION">MISSED_COLLECTION</option>
-          <option value="EXPIRED">EXPIRED</option>
-          <option value="DISPUTED">DISPUTED</option>
-        </select>
+          onChange={setClassification}
+          options={[
+            { value: "", label: t("admin.allClassifications", "All Classifications") },
+            { value: "CANCELLED_BY_BUYER", label: "CANCELLED_BY_BUYER" },
+            { value: "MISSED_COLLECTION", label: "MISSED_COLLECTION" },
+            { value: "EXPIRED", label: "EXPIRED" },
+            { value: "DISPUTED", label: "DISPUTED" },
+          ]}
+        />
       </Card>
 
       {query.isPending ? (

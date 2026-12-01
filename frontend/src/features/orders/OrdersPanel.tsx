@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import {
   useCancelOrderMutation,
   useCollectOrderMutation,
@@ -259,19 +260,20 @@ export function OrdersPanel({ role, filterStatuses, title }: OrdersPanelProps) {
                 {/* Self-Reported Payment Acknowledgement */}
                 {["CONFIRMED", "RECOVERED", "IN_TRANSIT", "COLLECTED"].includes(order.status) && (
                   <div className="flex flex-wrap items-center gap-2 border-t border-brand-border/60 pt-2">
-                    <select
-                      className="h-9 rounded-md border border-brand-border bg-white px-2 text-sm"
+                    <Select
+                      className="w-28"
                       value={payMethod}
-                      onChange={(e) =>
+                      onChange={(val) =>
                         setPaymentMethodMap((m) => ({
                           ...m,
-                          [order.id]: e.target.value as "CASH" | "UPI",
+                          [order.id]: val as "CASH" | "UPI",
                         }))
                       }
-                    >
-                      <option value="UPI">UPI</option>
-                      <option value="CASH">Cash</option>
-                    </select>
+                      options={[
+                        { value: "UPI", label: "UPI" },
+                        { value: "CASH", label: "Cash" },
+                      ]}
+                    />
                     <Input
                       className="max-w-[180px]"
                       placeholder={t("orders.paymentRefPlaceholder", "UPI ref / note")}
