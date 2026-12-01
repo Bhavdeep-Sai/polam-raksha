@@ -88,68 +88,72 @@ export function Header({ navItems = [] }: HeaderProps) {
 
   return (
     <header className="sticky top-0 z-30 border-b border-brand-border bg-brand-surface">
-      <div className="mx-auto flex max-w-7xl items-start justify-between gap-2 px-3 py-2.5 sm:items-center sm:gap-3 sm:px-4 sm:py-3">
-        <Link
-          to={user ? getDefaultRouteForRole(user.role) : "/"}
-          className="flex items-center gap-2.5 rounded-lg focus-visible:outline-none sm:gap-3"
-        >
-          <div
-            aria-hidden="true"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-primary text-white sm:h-11 sm:w-11"
-          >
-            <Sprout className="h-5 w-5 sm:h-6 sm:w-6" />
-          </div>
-          <div className="min-w-0">
-            <span className="block truncate text-base font-bold tracking-tight text-brand-ink sm:text-lg">
-              {t("appName")}
-            </span>
-            <span className="hidden text-xs font-medium text-brand-ink-muted sm:block">
-              {t("tagline")}
-            </span>
-          </div>
-        </Link>
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+          {navItems.length > 0 ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="min-h-10 shrink-0 px-2.5 md:hidden"
+              aria-label={t("nav.mobileLabel", "Mobile navigation")}
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((prev) => !prev)}
+            >
+              {menuOpen ? (
+                <X className="h-5 w-5" aria-hidden="true" />
+              ) : (
+                <Menu className="h-5 w-5" aria-hidden="true" />
+              )}
+            </Button>
+          ) : null}
 
-        <div className="flex flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-2">
-          <div className="order-2 flex items-center gap-1.5 sm:order-1">
-            <LanguageSwitcher />
-            {navItems.length > 0 ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="min-h-10 px-2.5 md:hidden"
-                aria-label={t("nav.mobileLabel", "Mobile navigation")}
-                aria-expanded={menuOpen}
-                onClick={() => setMenuOpen((prev) => !prev)}
-              >
-                {menuOpen ? (
-                  <X className="h-5 w-5" aria-hidden="true" />
-                ) : (
-                  <Menu className="h-5 w-5" aria-hidden="true" />
-                )}
-              </Button>
-            ) : null}
-          </div>
+          <Link
+            to={user ? getDefaultRouteForRole(user.role) : "/"}
+            className="flex min-w-0 items-center gap-2.5 rounded-lg focus-visible:outline-none sm:gap-3"
+          >
+            <div
+              aria-hidden="true"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-primary text-white sm:h-11 sm:w-11"
+            >
+              <Sprout className="h-5 w-5 sm:h-6 sm:w-6" />
+            </div>
+            <div className="min-w-0">
+              <span className="block truncate text-base font-bold tracking-tight text-brand-ink sm:text-lg">
+                {t("appName")}
+              </span>
+              <span className="hidden text-xs font-medium text-brand-ink-muted sm:block">
+                {t("tagline")}
+              </span>
+            </div>
+          </Link>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           {isAuthenticated && user ? (
-            <div className="order-1 flex items-center gap-1.5 sm:order-2 sm:gap-2">
-              <HeaderNotificationsButton />
-              <span className="hidden rounded-md border border-brand-border bg-brand-muted px-2.5 py-1 text-xs font-bold text-brand-ink sm:inline-block">
+            <HeaderNotificationsButton />
+          ) : null}
+          <LanguageSwitcher />
+          {isAuthenticated && user ? (
+            <>
+              <span className="hidden rounded-md border border-brand-border bg-brand-muted px-2.5 py-1 text-xs font-bold text-brand-ink md:inline-block">
                 {user.full_name} ({t(`roles.${user.role}`)})
               </span>
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
+                className="hidden md:inline-flex"
                 aria-label={t("nav.logout")}
                 disabled={isLoggingOut}
                 onClick={() => void handleLogout()}
               >
                 <LogOut className="h-4 w-4" aria-hidden="true" />
-                <span className="hidden sm:inline">{t("nav.logout")}</span>
+                <span>{t("nav.logout")}</span>
               </Button>
-            </div>
+            </>
           ) : (
-            <div className="order-1 hidden items-center gap-2 sm:order-2 sm:flex">
+            <div className="hidden items-center gap-2 sm:flex">
               <Link
                 to="/login"
                 className="inline-flex min-h-9 items-center rounded-lg px-3 py-1.5 text-sm font-semibold text-brand-primary hover:bg-brand-muted"
@@ -192,6 +196,26 @@ export function Header({ navItems = [] }: HeaderProps) {
                 <span>{t(item.labelKey)}</span>
               </NavLink>
             ))}
+
+            {isAuthenticated && user ? (
+              <div className="mt-2 border-t border-brand-border pt-2">
+                <div className="px-3 py-1.5 text-xs font-semibold text-brand-ink-muted">
+                  {user.full_name} ({t(`roles.${user.role}`)})
+                </div>
+                <button
+                  type="button"
+                  disabled={isLoggingOut}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    void handleLogout();
+                  }}
+                  className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-semibold text-red-700 transition-colors hover:bg-red-50 disabled:opacity-50"
+                >
+                  <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{t("nav.logout")}</span>
+                </button>
+              </div>
+            ) : null}
           </div>
         </nav>
       ) : null}
