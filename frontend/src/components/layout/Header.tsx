@@ -1,4 +1,4 @@
-import { Bell, LogOut, Menu, Sprout, X } from "lucide-react";
+import { Bell, LogOut, Menu, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, NavLink, useNavigate } from "react-router-dom";
@@ -110,18 +110,22 @@ export function Header({ navItems = [] }: HeaderProps) {
 
           <Link
             to={user ? getDefaultRouteForRole(user.role) : "/"}
-            className="flex min-w-0 items-center gap-2.5 rounded-lg focus-visible:outline-none sm:gap-3"
+            className="flex min-w-0 items-center gap-2 rounded-lg focus-visible:outline-none sm:gap-2.5"
           >
-            <div
+            <img
+              src="/logo.png"
+              alt=""
               aria-hidden="true"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-primary text-white sm:h-11 sm:w-11"
-            >
-              <Sprout className="h-5 w-5 sm:h-6 sm:w-6" />
-            </div>
+              className="h-9 w-9 shrink-0 object-contain sm:h-11 sm:w-11"
+            />
             <div className="min-w-0">
-              <span className="block truncate text-base font-bold tracking-tight text-brand-ink sm:text-lg">
-                {t("appName")}
-              </span>
+              <img
+                src="/logo-text.png"
+                alt=""
+                aria-hidden="true"
+                className="h-5 w-auto max-w-[150px] object-contain sm:h-6 sm:max-w-[190px]"
+              />
+              <span className="sr-only">{t("appName")}</span>
               <span className="hidden text-xs font-medium text-brand-ink-muted sm:block">
                 {t("tagline")}
               </span>
