@@ -351,6 +351,7 @@
     "priceCol": "Farm-Gate Price",
     "proceedsCol": "Est. Proceeds",
     "activeAuctionsHeading": "Active Auctions",
+    "closedPendingHeading": "Bidding Closed / Pending Allocation",
     "pastAuctionsHeading": "Completed & Past Auctions"
   },
   "buyer": {

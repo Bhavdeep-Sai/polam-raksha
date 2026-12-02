@@ -351,6 +351,7 @@
     "priceCol": "பண்ணை விலை",
     "proceedsCol": "மதிப்பிடப்பட்ட வருவாய்",
     "activeAuctionsHeading": "செயலில் உள்ள ஏலங்கள்",
+    "closedPendingHeading": "ஏலம் முடிந்தது / ஒதுக்கீடு நிலுவையில்",
     "pastAuctionsHeading": "முடிந்த & கடந்த ஏலங்கள்"
   },
   "buyer": {

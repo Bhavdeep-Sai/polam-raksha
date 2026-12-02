@@ -351,6 +351,7 @@
     "priceCol": "పొలం ధర",
     "proceedsCol": "అంచనా ఆదాయం",
     "activeAuctionsHeading": "యాక్టివ్ వేలాలు",
+    "closedPendingHeading": "బిడ్డింగ్ ముగిసింది / కేటాయింపు పెండింగ్‌లో ఉంది",
     "pastAuctionsHeading": "పూర్తయిన & గత వేలాలు"
   },
   "buyer": {

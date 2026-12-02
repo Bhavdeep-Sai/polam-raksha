@@ -351,6 +351,7 @@
     "priceCol": "खेत मूल्य",
     "proceedsCol": "अनुमानित आय",
     "activeAuctionsHeading": "सक्रिय नीलामियाँ",
+    "closedPendingHeading": "बोली बंद / आवंटन लंबित",
     "pastAuctionsHeading": "पूर्ण और पिछली नीलामियाँ"
   },
   "buyer": {

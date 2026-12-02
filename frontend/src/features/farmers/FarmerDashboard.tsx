@@ -200,79 +200,120 @@ function FarmerAuctionsView() {
                 ? "EXPIRED"
                 : item.status;
 
-            const activeItems = listings.filter((item) => {
+            const isOpenForBuyers = (item: FarmerListingDetailResponse) => {
               const eff = getEffectiveStatus(item);
-              return eff !== "EXPIRED" && eff !== "CANCELLED" && eff !== "COMPLETED";
+              if (eff === "EXPIRED" || eff === "CANCELLED" || eff === "COMPLETED") {
+                return false;
+              }
+              const auctionOpen =
+                item.auction_status === "OPEN" || item.auction_status === "CLOSING";
+              const notPastHardClose =
+                !item.bidding_hard_close_at ||
+                new Date(item.bidding_hard_close_at).getTime() > Date.now();
+              return auctionOpen && notPastHardClose;
+            };
+
+            const openAuctionItems = listings.filter(isOpenForBuyers);
+            const closedPendingItems = listings.filter((item) => {
+              const eff = getEffectiveStatus(item);
+              return (
+                eff !== "EXPIRED" &&
+                eff !== "CANCELLED" &&
+                eff !== "COMPLETED" &&
+                !isOpenForBuyers(item)
+              );
             });
             const pastItems = listings.filter((item) => {
               const eff = getEffectiveStatus(item);
               return eff === "EXPIRED" || eff === "CANCELLED" || eff === "COMPLETED";
             });
 
+            const renderListingCard = (item: FarmerListingDetailResponse) => {
+              const effectiveStatus = getEffectiveStatus(item);
+              const badgeStatus =
+                !isOpenForBuyers(item) && effectiveStatus === "ACTIVE" && item.auction_status
+                  ? item.auction_status
+                  : effectiveStatus;
+              return (
+                <ProduceCard
+                  key={item.id}
+                  title={getLocalizedCropName(item, i18n.language)}
+                  status={badgeStatus}
+                  availableGrams={item.available_quantity_grams}
+                  floorPricePaisePerKg={item.floor_price_paise_per_kg}
+                  approxLocation={item.approx_location_label}
+                  spoilageDeadlineUtc={
+                    isOpenForBuyers(item) && item.bidding_hard_close_at
+                      ? item.bidding_hard_close_at
+                      : item.spoilage_deadline_at
+                  }
+                  isSimulated={item.is_simulated}
+                  actions={
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap gap-2">
+                        {effectiveStatus === "ACTIVE" &&
+                        item.reserved_quantity_grams === 0 &&
+                        item.collected_quantity_grams === 0 ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setEditPriceListing(item)}
+                          >
+                            {t("farmer.editReservePriceBtn", "Edit Reserve Price")}
+                          </Button>
+                        ) : null}
+                        {item.auction_id ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setViewAuctionId(item.auction_id ?? null)}
+                          >
+                            {t("farmer.viewLiveBidsBtn", "Live Bid")}
+                          </Button>
+                        ) : null}
+                        {item.available_quantity_grams > 0 ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setCancelTargetId(item.id)}
+                          >
+                            {t("farmerForm.cancelUncommitted")}
+                          </Button>
+                        ) : null}
+                      </div>
+                      <PrintableReceiptCard listingId={item.id} />
+                    </div>
+                  }
+                />
+              );
+            };
+
             return (
               <div className="space-y-8">
                 <div className="space-y-3">
                   <h2 id="my-listings-heading" className="text-xl font-bold text-brand-ink">
-                    {t("farmer.activeAuctionsHeading", "Active Auctions")} ({activeItems.length})
+                    {t("farmer.activeAuctionsHeading", "Active Auctions")} ({openAuctionItems.length})
                   </h2>
-                  {activeItems.length === 0 ? (
+                  {openAuctionItems.length === 0 ? (
                     <EmptyState title={t("landing.liveListingsEmpty")} />
                   ) : (
                     <div className="grid gap-4 sm:grid-cols-2">
-                      {activeItems.map((item) => {
-                        const effectiveStatus = getEffectiveStatus(item);
-                        return (
-                          <ProduceCard
-                            key={item.id}
-                            title={getLocalizedCropName(item, i18n.language)}
-                            status={effectiveStatus}
-                            availableGrams={item.available_quantity_grams}
-                            floorPricePaisePerKg={item.floor_price_paise_per_kg}
-                            approxLocation={item.approx_location_label}
-                            spoilageDeadlineUtc={item.spoilage_deadline_at}
-                            isSimulated={item.is_simulated}
-                            actions={
-                              <div className="space-y-2">
-                                <div className="flex flex-wrap gap-2">
-                                  {effectiveStatus === "ACTIVE" &&
-                                  item.reserved_quantity_grams === 0 &&
-                                  item.collected_quantity_grams === 0 ? (
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
-                                      onClick={() => setEditPriceListing(item)}
-                                    >
-                                      {t("farmer.editReservePriceBtn", "Edit Reserve Price")}
-                                    </Button>
-                                  ) : null}
-                                  {item.auction_id ? (
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
-                                      onClick={() => setViewAuctionId(item.auction_id ?? null)}
-                                    >
-                                      {t("farmer.viewLiveBidsBtn", "Live Bid")}
-                                    </Button>
-                                  ) : null}
-                                  {item.available_quantity_grams > 0 ? (
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
-                                      onClick={() => setCancelTargetId(item.id)}
-                                    >
-                                      {t("farmerForm.cancelUncommitted")}
-                                    </Button>
-                                  ) : null}
-                                </div>
-                                <PrintableReceiptCard listingId={item.id} />
-                              </div>
-                            }
-                          />
-                        );
-                      })}
+                      {openAuctionItems.map(renderListingCard)}
                     </div>
                   )}
                 </div>
+
+                {closedPendingItems.length > 0 ? (
+                  <div className="space-y-3">
+                    <h2 className="text-xl font-bold text-brand-ink">
+                      {t("farmer.closedPendingHeading", "Bidding Closed / Pending Allocation")} (
+                      {closedPendingItems.length})
+                    </h2>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      {closedPendingItems.map(renderListingCard)}
+                    </div>
+                  </div>
+                ) : null}
 
                 {pastItems.length > 0 ? (
                   <div className="space-y-3">
