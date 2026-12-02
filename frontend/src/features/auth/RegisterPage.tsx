@@ -259,7 +259,7 @@ export function RegisterPage() {
             </div>
           ) : null}
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-[284px_1fr] sm:items-start">
             <AccessibleFormField
               id="reg-otp"
               label={t("auth.otpLabel")}

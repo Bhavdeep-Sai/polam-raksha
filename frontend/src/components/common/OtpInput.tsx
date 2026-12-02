@@ -75,7 +75,7 @@ export function OtpInput({
     <div
       role="group"
       aria-label={ariaLabel}
-      className="flex items-center gap-1.5 sm:gap-2"
+      className="grid w-full max-w-[284px] grid-cols-6 gap-1.5"
     >
       {digits.map((digit, index) => (
         <input
@@ -95,7 +95,7 @@ export function OtpInput({
           onKeyDown={(e) => handleKeyDown(index, e)}
           onPaste={handlePaste}
           className={cn(
-            "h-11 w-10 rounded-lg border-2 border-brand-border bg-white text-center font-mono text-lg font-bold text-brand-ink transition-colors focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-brand-primary/20 disabled:cursor-not-allowed disabled:opacity-50 sm:w-11",
+            "h-11 w-full min-w-0 rounded-lg border-2 border-brand-border bg-white text-center font-mono text-lg font-bold text-brand-ink transition-colors focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-brand-primary/20 disabled:cursor-not-allowed disabled:opacity-50",
           )}
         />
       ))}
