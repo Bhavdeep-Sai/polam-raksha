@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { AccessibleFormField } from "@/components/common/AccessibleFormField";
 import { ErrorState } from "@/components/common/ErrorState";
+import { OtpInput } from "@/components/common/OtpInput";
 import { PageHeader } from "@/components/common/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -37,7 +38,18 @@ export function RegisterPage() {
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [otpPreview, setOtpPreview] = useState<string | null>(null);
+  const [isDemoOtpMode, setIsDemoOtpMode] = useState(false);
+  const [otpSentMsg, setOtpSentMsg] = useState<string | null>(null);
   const [otpSending, setOtpSending] = useState(false);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
+
+  useEffect(() => {
+    if (cooldownSeconds <= 0) return;
+    const timer = window.setTimeout(() => {
+      setCooldownSeconds((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [cooldownSeconds]);
 
   const {
     register,
@@ -54,9 +66,13 @@ export function RegisterPage() {
   });
 
   const selectedRole = watch("role");
+  const otpValue = watch("otp") ?? "";
 
   const handleRequestOtp = async () => {
     setErrorMsg(null);
+    setOtpSentMsg(null);
+    setOtpPreview(null);
+    setIsDemoOtpMode(false);
     const phone = getValues("phone_number");
     if (!phone || phone.length < 10) {
       setErrorMsg(t("auth.enterPhoneFirst"));
@@ -68,9 +84,26 @@ export function RegisterPage() {
         phone_number: phone,
         purpose: "REGISTER",
       });
-      setOtpPreview(res.dev_otp_preview ?? null);
+      const demoCode = res.is_demo_mode
+        ? (res.demo_otp_preview ?? null)
+        : (res.dev_otp_preview ?? null);
+      setIsDemoOtpMode(Boolean(res.is_demo_mode));
+      setOtpPreview(demoCode);
+      setOtpSentMsg(
+        res.is_demo_mode
+          ? t("auth.demoOtpModeNote", "Demo OTP Mode active")
+          : res.auth_mode === "real_sms"
+            ? t("auth.otpSentSms", "OTP sent via SMS to your mobile number.")
+            : t("auth.otpSent"),
+      );
+      setCooldownSeconds(res.cooldown_seconds ?? 60);
     } catch (err) {
-      setErrorMsg(err instanceof ApiError ? err.message : t("common.errorTitle"));
+      const msg = err instanceof ApiError ? err.message : t("common.errorTitle");
+      setErrorMsg(msg);
+      const match = msg.match(/(\d+)s/);
+      if (match?.[1]) {
+        setCooldownSeconds(Number(match[1]));
+      }
     } finally {
       setOtpSending(false);
     }
@@ -189,21 +222,40 @@ export function RegisterPage() {
               <Button
                 type="button"
                 variant="outline"
-                disabled={otpSending}
+                disabled={otpSending || cooldownSeconds > 0}
                 className="shrink-0 whitespace-nowrap"
                 onClick={() => void handleRequestOtp()}
               >
-                {otpSending ? t("auth.sendingOtp") : t("auth.sendOtp")}
+                {otpSending
+                  ? t("auth.sendingOtp")
+                  : cooldownSeconds > 0
+                    ? `${t("auth.sendOtp")} (${cooldownSeconds}s)`
+                    : t("auth.sendOtp")}
               </Button>
             </div>
           </AccessibleFormField>
+
+          {otpSentMsg && !otpPreview ? (
+            <div
+              role="status"
+              className="rounded-lg border border-green-700/30 bg-green-50 px-3 py-2 text-xs font-semibold text-green-900"
+            >
+              {otpSentMsg}
+            </div>
+          ) : null}
 
           {otpPreview ? (
             <div
               role="status"
               className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950"
             >
-              {t("auth.devOtpPreview")}: <span className="font-mono text-sm">{otpPreview}</span>
+              <span className="mr-2 inline-block rounded bg-amber-200 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-950">
+                {isDemoOtpMode
+                  ? t("auth.demoOtpModeBadge", "Demo OTP Mode")
+                  : t("auth.devOtpPreview")}
+              </span>
+              {otpSentMsg ? <span>{otpSentMsg}: </span> : null}
+              <span className="font-mono text-sm font-bold">{otpPreview}</span>
             </div>
           ) : null}
 
@@ -214,12 +266,11 @@ export function RegisterPage() {
               error={errors.otp?.message}
               required
             >
-              <Input
+              <OtpInput
                 id="reg-otp"
-                inputMode="numeric"
-                maxLength={6}
-                placeholder="123456"
-                {...register("otp")}
+                value={otpValue}
+                onChange={(val) => setValue("otp", val, { shouldValidate: true })}
+                ariaLabel={t("auth.otpLabel")}
               />
             </AccessibleFormField>
 

@@ -108,9 +108,10 @@ async def otp_verify(
     payload: OtpVerifyPayload,
     request: Request,
     db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> OtpVerifyResponse:
     ip = request.client.host if request.client else None
-    return await verify_phone_otp(db, payload=payload, ip_address=ip)
+    return await verify_phone_otp(db, payload=payload, settings=settings, ip_address=ip)
 
 
 @router.post(
@@ -123,9 +124,10 @@ async def register(
     payload: RegisterRequest,
     request: Request,
     db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> UserSummary:
     ip = request.client.host if request.client else None
-    return await register_user(db, payload=payload, ip_address=ip)
+    return await register_user(db, payload=payload, settings=settings, ip_address=ip)
 
 
 @router.post(
@@ -245,12 +247,13 @@ async def pin_reset(
     payload: PinResetRequest,
     request: Request,
     db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> UserSummary:
     ip = request.client.host if request.client else None
     await enforce_mongo_rate_limit(
         db, key=f"pin_reset:phone:{payload.phone_number}", max_requests=5, window_seconds=600
     )
-    return await reset_pin_with_otp(db, payload=payload, ip_address=ip)
+    return await reset_pin_with_otp(db, payload=payload, settings=settings, ip_address=ip)
 
 
 @router.post(

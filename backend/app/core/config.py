@@ -2,7 +2,7 @@ from functools import lru_cache
 from typing import Literal
 from urllib.parse import urlparse
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -30,7 +30,15 @@ class Settings(BaseSettings):
     jwt_refresh_token_expire_days: int = Field(default=7, ge=1, le=90)
     pin_max_failed_attempts: int = Field(default=5, ge=3, le=20)
     pin_lockout_minutes: int = Field(default=15, ge=1, le=1440)
-    otp_resend_cooldown_seconds: int = Field(default=30, ge=5, le=300)
+    otp_length: int = Field(default=6, ge=4, le=8)
+    otp_expiry_seconds: int = Field(default=60, ge=30, le=600)
+    otp_resend_cooldown_seconds: int = Field(default=60, ge=5, le=300)
+    otp_max_attempts: int = Field(default=5, ge=3, le=10)
+    otp_per_phone_max_requests: int = Field(default=5, ge=1, le=20)
+    otp_per_ip_max_requests: int = Field(default=20, ge=1, le=100)
+    otp_daily_sms_limit: int = Field(default=100, ge=1, le=10000)
+    otp_demo_fallback_enabled: bool = False
+    otp_demo_allowed_numbers: str = ""
     ivr_webhook_secret: str = Field(
         default="dev-ivr-webhook-secret-change-in-prod",
         min_length=12,
@@ -53,8 +61,15 @@ class Settings(BaseSettings):
     enable_demo_seed: bool = False
     demo_auction_duration_seconds: int = Field(default=120, ge=15, le=3600)
 
-    # External OTP / Telephony (Exotel + DLT)
-    otp_provider: Literal["local_dev", "exotel_sms"] = "local_dev"
+    # External OTP / Telephony (Message Central VerifyNow + Exotel + DLT)
+    otp_provider: Literal["local_dev", "exotel_sms", "message_central"] = "local_dev"
+    message_central_base_url: str = "https://cpaas.messagecentral.com"
+    message_central_customer_id: str | None = None
+    message_central_email: str | None = None
+    message_central_password: str | None = None
+    message_central_auth_token: str | None = None
+    message_central_country_code: str = "91"
+    message_central_token_ttl_seconds: int = Field(default=3600, ge=60, le=86400)
     ivr_advanced_features_enabled: bool = False
     ivr_dynamic_audio_enabled: bool = False
     ivr_tunnel_provider: Literal["ngrok", "cloudflare", "custom"] = "ngrok"
@@ -155,6 +170,51 @@ class Settings(BaseSettings):
         if data.get("app_env") == "production" and value:
             raise ValueError("Demo mode and demo seeding cannot be enabled in production")
         return value
+
+    @field_validator("otp_demo_fallback_enabled")
+    @classmethod
+    def validate_demo_otp_fallback_in_production(cls, value: bool, info: object) -> bool:
+        # In production, demo OTP fallback is only permitted when explicitly scoped to
+        # configured synthetic demo identities (enforced at startup via model/validator).
+        return value
+
+    @field_validator("message_central_base_url")
+    @classmethod
+    def validate_message_central_base_url(cls, value: str, info: object) -> str:
+        cleaned = value.strip().rstrip("/")
+        parsed = urlparse(cleaned)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            raise ValueError("MESSAGE_CENTRAL_BASE_URL must be a valid http(s) URL")
+        data = getattr(info, "data", {})
+        if data.get("app_env") == "production" and parsed.scheme != "https":
+            raise ValueError("MESSAGE_CENTRAL_BASE_URL must use https in production")
+        return cleaned
+
+    @model_validator(mode="after")
+    def validate_production_otp_safety(self) -> "Settings":
+        if self.app_env == "production" and self.otp_demo_fallback_enabled:
+            if not self.demo_allowed_numbers_set:
+                raise ValueError(
+                    "OTP_DEMO_FALLBACK_ENABLED in production requires explicit synthetic "
+                    "identities in OTP_DEMO_ALLOWED_NUMBERS"
+                )
+        return self
+
+    @property
+    def demo_allowed_numbers_set(self) -> set[str]:
+        """Return normalized E.164 set of synthetic demo phone numbers."""
+        from app.modules.auth.phone_utils import normalize_indian_phone
+
+        result: set[str] = set()
+        for raw in self.otp_demo_allowed_numbers.split(","):
+            cleaned = raw.strip()
+            if not cleaned:
+                continue
+            try:
+                result.add(normalize_indian_phone(cleaned))
+            except ValueError:
+                continue
+        return result
 
 
 @lru_cache(maxsize=1)

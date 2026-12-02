@@ -3105,9 +3105,19 @@ export interface components {
              * Delivery Channel
              * @enum {string}
              */
-            delivery_channel: "sms_provider" | "local_dev_preview";
+            delivery_channel: "sms_provider" | "local_dev_preview" | "demo_fallback";
+            /** Auth Mode */
+            auth_mode?: "real_sms" | "demo_fallback" | "local_dev";
+            /** Is Demo Mode */
+            is_demo_mode?: boolean;
+            /** Demo Otp Preview */
+            demo_otp_preview?: string | null;
             /** Dev Otp Preview */
             dev_otp_preview?: string | null;
+            /** Cooldown Seconds */
+            cooldown_seconds?: number;
+            /** Message */
+            message?: string | null;
         };
         /** OtpVerifyPayload */
         OtpVerifyPayload: {

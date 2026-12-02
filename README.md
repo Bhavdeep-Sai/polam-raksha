@@ -207,7 +207,7 @@ flowchart TB
 | **Admin** | User oversight, buyer verification, operator permission revocation, dispute resolution, audit logs, system/worker health, impact analytics | Implemented & Automated Tests Passed |
 | **IVR (MVP)** | PIN auth + Option 1 Sell Produce (live-tested on Exotel); Option 2 DB-driven 6-state status + Option 0 Help (automated tests passed; live Exotel branch wiring pending) | Partially Live-Verified |
 | **IVR (Advanced)** | Personalized dynamic Telugu audio composition, Options 3/4/5 (preserved behind `IVR_ADVANCED_FEATURES_ENABLED=false` & `IVR_DYNAMIC_AUDIO_ENABLED=false`) | Preserved for Future Scaling |
-| **SMS OTP** | Live carrier SMS via Exotel (`OTP_PROVIDER=local_dev` currently active; TRAI DLT pending) | Pending External Approval |
+| **SMS OTP** | Real SMS OTP via **Message Central VerifyNow** (`OTP_PROVIDER=message_central`) with isolated Demo OTP Fallback (`OTP_DEMO_FALLBACK_ENABLED`) and PIN-login preservation (`Mode C`) | Integrated & Tested |
 
 ---
 
@@ -708,6 +708,7 @@ Scaling from hackathon MVP to production is documented in [docs/FUTURE_SCALING_R
 
 ## 38. Documentation Index
 
+- [Message Central SMS OTP Setup & Hybrid Fallback](docs/MESSAGE_CENTRAL_OTP_SETUP.md)
 - [Exotel Hackathon IVR Flow](docs/EXOTEL_HACKATHON_FLOW.md) & [Exotel Complete Flow](docs/EXOTEL_COMPLETE_FLOW.md)
 - [Hackathon Feature Status](docs/HACKATHON_FEATURE_STATUS.md) & [End-to-End Test Report](docs/END_TO_END_TEST_REPORT.md)
 - [Free-Tier Deployment Guide](docs/FREE_TIER_DEPLOYMENT_GUIDE.md) & [Future Scaling Roadmap](docs/FUTURE_SCALING_ROADMAP.md)

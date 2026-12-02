@@ -15,8 +15,13 @@ class OtpRequestResponse(BaseModel):
     phone_number: str
     purpose: str
     expires_in_seconds: int
-    delivery_channel: Literal["sms_provider", "local_dev_preview"]
+    delivery_channel: Literal["sms_provider", "local_dev_preview", "demo_fallback"]
+    auth_mode: Literal["real_sms", "demo_fallback", "local_dev"] = "local_dev"
+    is_demo_mode: bool = False
+    demo_otp_preview: str | None = None
     dev_otp_preview: str | None = None
+    cooldown_seconds: int = 60
+    message: str | None = None
 
 
 class OtpVerifyPayload(BaseModel):

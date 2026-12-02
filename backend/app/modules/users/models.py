@@ -90,7 +90,11 @@ class PhoneOtpChallenge(MongoDocument):
     phone_number: str
     purpose: str = "REGISTER"
     otp_hash: str
+    delivery_channel: str = "local_dev"
+    verification_id: str | None = None
+    is_demo_fallback: bool = False
     attempts: int = Field(default=0, ge=0)
     expires_at: datetime
     verified_at: datetime | None = None
+    consumed_at: datetime | None = None
     created_at: datetime = Field(default_factory=utc_now)

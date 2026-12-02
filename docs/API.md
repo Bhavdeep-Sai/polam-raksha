@@ -30,7 +30,10 @@
 - `GET /api/v1/ready` — MongoDB readiness probe (`db.command("ping")`; returns `503` with `database_unavailable` if disconnected).
 
 ### Authentication (`/api/v1/auth`)
-- `POST /api/v1/auth/register` — Register a `FARMER` or `BUYER` account (`201 Created`).
+- `POST /api/v1/auth/otp/request` — Request a 6-digit SMS OTP via **Message Central VerifyNow** (Mode A) or isolated **Demo OTP Mode** fallback (Mode B when credits are exhausted for configured synthetic demo identities; Mode C returns `503` for genuine accounts). Enforces 60s resend cooldown, per-phone/IP limits, and daily SMS quota.
+- `POST /api/v1/auth/otp/verify` — Verify a 6-digit OTP against Message Central (`VERIFICATION_COMPLETED`) or local Argon2 challenge hash (single-use, max 5 attempts).
+- `POST /api/v1/auth/register` — Register a `FARMER` or `BUYER` account (`201 Created`) with verified OTP and Argon2 PIN.
+- `POST /api/v1/auth/pin-reset` — Reset login PIN using a single-use `RESET_PIN` OTP challenge.
 - `POST /api/v1/auth/login` — Email/phone + password login; returns short-lived Bearer access token and sets HttpOnly `polam_refresh_token` + `polam_csrf_token` cookies.
 - `POST /api/v1/auth/pin-login` — Keypad phone + PIN login with failed-attempt lockout (`429 pin_locked`).
 - `POST /api/v1/auth/refresh` — Rotates refresh token (enforces `X-CSRF-Token` header for cookie requests; revokes token family on reuse).

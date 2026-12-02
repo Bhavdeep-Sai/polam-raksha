@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { AccessibleFormField } from "@/components/common/AccessibleFormField";
 import { ErrorState } from "@/components/common/ErrorState";
+import { OtpInput } from "@/components/common/OtpInput";
 import { PageHeader } from "@/components/common/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -34,7 +35,18 @@ export function LoginPage() {
   const [mode, setMode] = useState<"pin" | "verify_otp">("pin");
   const [apiError, setApiError] = useState<string | null>(null);
   const [otpPreview, setOtpPreview] = useState<string | null>(null);
+  const [isDemoOtpMode, setIsDemoOtpMode] = useState(false);
   const [verifyMessage, setVerifyMessage] = useState<string | null>(null);
+  const [otpSending, setOtpSending] = useState(false);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
+
+  useEffect(() => {
+    if (cooldownSeconds <= 0) return;
+    const timer = window.setTimeout(() => {
+      setCooldownSeconds((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [cooldownSeconds]);
 
   const pinForm = useForm<PinValues>({
     resolver: zodResolver(pinSchema),
@@ -57,20 +69,41 @@ export function LoginPage() {
   const handleRequestVerifyOtp = async () => {
     setApiError(null);
     setVerifyMessage(null);
+    setOtpPreview(null);
+    setIsDemoOtpMode(false);
     const phone = otpForm.getValues("phone_number");
     if (!phone || phone.length < 10) {
       setApiError(t("auth.enterPhoneFirst"));
       return;
     }
+    setOtpSending(true);
     try {
       const res = await apiClient.requestOtp({
         phone_number: phone,
         purpose: "VERIFY_PHONE",
       });
-      setOtpPreview(res.dev_otp_preview ?? null);
-      setVerifyMessage(t("auth.otpSent"));
+      const demoCode = res.is_demo_mode
+        ? (res.demo_otp_preview ?? null)
+        : (res.dev_otp_preview ?? null);
+      setIsDemoOtpMode(Boolean(res.is_demo_mode));
+      setOtpPreview(demoCode);
+      setVerifyMessage(
+        res.is_demo_mode
+          ? t("auth.demoOtpModeNote", "Demo OTP Mode active")
+          : res.auth_mode === "real_sms"
+            ? t("auth.otpSentSms", "OTP sent via SMS to your mobile number.")
+            : t("auth.otpSent"),
+      );
+      setCooldownSeconds(res.cooldown_seconds ?? 60);
     } catch (err) {
-      setApiError(err instanceof ApiError ? err.message : t("common.errorTitle"));
+      const msg = err instanceof ApiError ? err.message : t("common.errorTitle");
+      setApiError(msg);
+      const match = msg.match(/(\d+)s/);
+      if (match?.[1]) {
+        setCooldownSeconds(Number(match[1]));
+      }
+    } finally {
+      setOtpSending(false);
     }
   };
 
@@ -133,8 +166,11 @@ export function LoginPage() {
         <Card className="mb-4 border-green-800/30 bg-green-50 text-sm font-semibold text-green-950">
           {verifyMessage}
           {otpPreview ? (
-            <span className="ml-2 rounded bg-white px-2 py-0.5 font-mono text-xs">
-              {t("auth.devOtpPreview")}: {otpPreview}
+            <span className="ml-2 rounded border border-amber-300 bg-amber-50 px-2 py-0.5 font-mono text-xs text-amber-950">
+              {isDemoOtpMode
+                ? t("auth.demoOtpModeBadge", "Demo OTP Mode")
+                : t("auth.devOtpPreview")}
+              : {otpPreview}
             </span>
           ) : null}
         </Card>
@@ -203,10 +239,15 @@ export function LoginPage() {
                 <Button
                   type="button"
                   variant="outline"
+                  disabled={otpSending || cooldownSeconds > 0}
                   className="shrink-0 whitespace-nowrap"
                   onClick={() => void handleRequestVerifyOtp()}
                 >
-                  {t("auth.sendOtp")}
+                  {otpSending
+                    ? t("auth.sendingOtp")
+                    : cooldownSeconds > 0
+                      ? `${t("auth.sendOtp")} (${cooldownSeconds}s)`
+                      : t("auth.sendOtp")}
                 </Button>
               </div>
             </AccessibleFormField>
@@ -217,12 +258,11 @@ export function LoginPage() {
               error={otpForm.formState.errors.otp?.message}
               required
             >
-              <Input
+              <OtpInput
                 id="verify-otp"
-                inputMode="numeric"
-                maxLength={6}
-                placeholder="123456"
-                {...otpForm.register("otp")}
+                value={otpForm.watch("otp") ?? ""}
+                onChange={(val) => otpForm.setValue("otp", val, { shouldValidate: true })}
+                ariaLabel={t("auth.otpLabel")}
               />
             </AccessibleFormField>
 

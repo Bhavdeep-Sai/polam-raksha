@@ -8,8 +8,10 @@ import pytest_asyncio
 from fastapi.testclient import TestClient
 from pymongo.asynchronous.database import AsyncDatabase
 
-# Isolate all pytest runs to a dedicated test database on the MongoDB replica set.
+# Isolate all pytest runs to a dedicated test database on the MongoDB replica set
+# and force local_dev OTP provider so automated tests never hit live SMS APIs.
 os.environ.setdefault("APP_ENV", "test")
+os.environ["OTP_PROVIDER"] = "local_dev"
 os.environ.setdefault("MONGODB_DB", "polamraksha_test")
 os.environ.setdefault(
     "MONGODB_URI",

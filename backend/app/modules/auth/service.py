@@ -21,7 +21,11 @@ from app.core.security import (
 )
 from app.db import collections
 from app.db.mongo import run_in_transaction
-from app.modules.auth.otp_provider import get_otp_delivery_provider
+from app.modules.auth.otp_provider import (
+    MessageCentralOtpProvider,
+    get_otp_delivery_provider,
+)
+from app.modules.auth.phone_utils import normalize_indian_phone
 from app.modules.auth.schemas import (
     DeactivateAccountRequest,
     OtpRequestPayload,
@@ -119,6 +123,23 @@ async def _issue_tokens(
     )
 
 
+def _normalize_phone_or_422(raw_phone: str) -> str:
+    try:
+        return normalize_indian_phone(raw_phone)
+    except ValueError as exc:
+        raise AppError(
+            code="invalid_phone_number",
+            message=str(exc),
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        ) from exc
+
+
+def _generate_numeric_otp(length: int) -> str:
+    upper = 10**length
+    lower = 10 ** (length - 1)
+    return str(secrets.randbelow(upper - lower) + lower)
+
+
 async def request_phone_otp(
     db: AsyncDatabase[dict[str, Any]],
     *,
@@ -126,12 +147,14 @@ async def request_phone_otp(
     settings: Settings,
     ip_address: str | None = None,
 ) -> OtpRequestResponse:
-    """Generate and persist an Argon2-hashed 6-digit OTP challenge for a phone number."""
+    """Request an OTP via real SMS (Mode A) or isolated demo fallback (Mode B)."""
     now = utc_now()
+    normalized_phone = _normalize_phone_or_422(payload.phone_number)
+
     await enforce_mongo_rate_limit(
         db,
-        key=f"otp_req:phone:{payload.phone_number}",
-        max_requests=5,
+        key=f"otp_req:phone:{normalized_phone}",
+        max_requests=settings.otp_per_phone_max_requests,
         window_seconds=600,
         now=now,
     )
@@ -139,13 +162,13 @@ async def request_phone_otp(
         await enforce_mongo_rate_limit(
             db,
             key=f"otp_req:ip:{ip_address}",
-            max_requests=20,
+            max_requests=settings.otp_per_ip_max_requests,
             window_seconds=600,
             now=now,
         )
 
     latest_doc = await db[collections.PHONE_OTP_CHALLENGES].find_one(
-        {"phone_number": payload.phone_number, "purpose": payload.purpose},
+        {"phone_number": normalized_phone, "purpose": payload.purpose},
         sort=[("created_at", DESCENDING)],
     )
     if latest_doc is not None:
@@ -154,56 +177,184 @@ async def request_phone_otp(
             created_at = created_at.replace(tzinfo=UTC)
         cooldown_until = created_at + timedelta(seconds=settings.otp_resend_cooldown_seconds)
         if now < cooldown_until and settings.app_env != "test":
+            remaining_seconds = max(1, int((cooldown_until - now).total_seconds()))
             raise AppError(
                 code="otp_cooldown_active",
-                message="Please wait before requesting another OTP.",
+                message=f"Please wait {remaining_seconds}s before requesting another OTP.",
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             )
 
-    otp_code = f"{secrets.randbelow(900000) + 100000}"
-    challenge = PhoneOtpChallenge(
-        phone_number=payload.phone_number,
-        purpose=payload.purpose,
-        otp_hash=hash_secret(otp_code),
-        attempts=0,
-        expires_at=now + timedelta(seconds=OTP_EXPIRY_SECONDS),
-    )
-    await db[collections.PHONE_OTP_CHALLENGES].insert_one(challenge.to_mongo())
-
-    provider = get_otp_delivery_provider(settings)
-    delivery = await provider.send_otp(
-        phone_number=payload.phone_number, otp=otp_code, purpose=payload.purpose
-    )
     is_prod = settings.app_env == "production"
-    if is_prod and not delivery.accepted:
+    is_allowed_demo_identity = (
+        settings.otp_demo_fallback_enabled
+        and normalized_phone in settings.demo_allowed_numbers_set
+    )
+
+    if settings.otp_provider in ("message_central", "exotel_sms"):
+        await enforce_mongo_rate_limit(
+            db,
+            key="otp_sms:daily",
+            max_requests=settings.otp_daily_sms_limit,
+            window_seconds=86400,
+            now=now,
+        )
+        local_otp_for_exotel = _generate_numeric_otp(settings.otp_length)
+        provider = get_otp_delivery_provider(settings)
+        delivery = await provider.send_otp(
+            phone_number=normalized_phone,
+            otp=local_otp_for_exotel,
+            purpose=payload.purpose,
+        )
+
+        if delivery.accepted:
+            expiry_sec = delivery.timeout_seconds or settings.otp_expiry_seconds
+            channel_name = (
+                "message_central"
+                if settings.otp_provider == "message_central"
+                else "exotel_sms"
+            )
+            secret_material = (
+                f"mc:{delivery.verification_id}"
+                if channel_name == "message_central"
+                else local_otp_for_exotel
+            )
+            challenge = PhoneOtpChallenge(
+                phone_number=normalized_phone,
+                purpose=payload.purpose,
+                otp_hash=hash_secret(secret_material),
+                delivery_channel=channel_name,
+                verification_id=delivery.verification_id,
+                is_demo_fallback=False,
+                attempts=0,
+                expires_at=now + timedelta(seconds=expiry_sec),
+            )
+            await db[collections.PHONE_OTP_CHALLENGES].insert_one(challenge.to_mongo())
+            await record_audit_event(
+                db,
+                actor_user_id=None,
+                action="PHONE_OTP_REQUESTED",
+                resource_type="phone_otp",
+                resource_id=normalized_phone,
+                metadata={
+                    "purpose": payload.purpose,
+                    "channel": channel_name,
+                    "reused": delivery.reused,
+                    "accepted": True,
+                },
+                ip_address=ip_address,
+            )
+            return OtpRequestResponse(
+                phone_number=normalized_phone,
+                purpose=payload.purpose,
+                expires_in_seconds=expiry_sec,
+                delivery_channel="sms_provider",
+                auth_mode="real_sms",
+                is_demo_mode=False,
+                demo_otp_preview=None,
+                dev_otp_preview=None,
+                cooldown_seconds=settings.otp_resend_cooldown_seconds,
+                message="OTP sent via SMS to your mobile number.",
+            )
+
+        # Provider failed — Mode B (Isolated Demo OTP Fallback) ONLY when credits exhausted
+        # AND the phone is explicitly configured as an isolated synthetic demo identity.
+        if delivery.credits_exhausted and is_allowed_demo_identity:
+            demo_otp = _generate_numeric_otp(settings.otp_length)
+            challenge = PhoneOtpChallenge(
+                phone_number=normalized_phone,
+                purpose=payload.purpose,
+                otp_hash=hash_secret(demo_otp),
+                delivery_channel="demo_fallback",
+                verification_id=None,
+                is_demo_fallback=True,
+                attempts=0,
+                expires_at=now + timedelta(seconds=settings.otp_expiry_seconds),
+            )
+            await db[collections.PHONE_OTP_CHALLENGES].insert_one(challenge.to_mongo())
+            await record_audit_event(
+                db,
+                actor_user_id=None,
+                action="PHONE_OTP_DEMO_FALLBACK_USED",
+                resource_type="phone_otp",
+                resource_id=normalized_phone,
+                metadata={"purpose": payload.purpose, "reason": "sms_credits_exhausted"},
+                ip_address=ip_address,
+            )
+            return OtpRequestResponse(
+                phone_number=normalized_phone,
+                purpose=payload.purpose,
+                expires_in_seconds=settings.otp_expiry_seconds,
+                delivery_channel="demo_fallback",
+                auth_mode="demo_fallback",
+                is_demo_mode=True,
+                demo_otp_preview=demo_otp,
+                dev_otp_preview=None,
+                cooldown_seconds=settings.otp_resend_cooldown_seconds,
+                message="Demo OTP Mode active (SMS credits exhausted for demo identity).",
+            )
+
+        # Mode C: Genuine account during SMS unavailability — never bypass or show OTP
         raise AppError(
             code="otp_delivery_unavailable",
-            message=delivery.error or "Unable to deliver OTP via SMS provider.",
+            message=(
+                "SMS OTP delivery is temporarily unavailable. "
+                "Existing users can sign in using Phone + PIN."
+            ),
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         )
 
+    # Local dev / test / explicit isolated demo without SMS provider
+    if is_prod and not is_allowed_demo_identity:
+        raise AppError(
+            code="otp_delivery_unavailable",
+            message=(
+                "SMS OTP service is temporarily unavailable. "
+                "Existing users can sign in using Phone + PIN."
+            ),
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
+    otp_code = _generate_numeric_otp(settings.otp_length)
+    is_demo_mode = is_allowed_demo_identity and is_prod
+    challenge = PhoneOtpChallenge(
+        phone_number=normalized_phone,
+        purpose=payload.purpose,
+        otp_hash=hash_secret(otp_code),
+        delivery_channel="demo_fallback" if is_demo_mode else "local_dev",
+        verification_id=None,
+        is_demo_fallback=is_demo_mode,
+        attempts=0,
+        expires_at=now + timedelta(seconds=settings.otp_expiry_seconds),
+    )
+    await db[collections.PHONE_OTP_CHALLENGES].insert_one(challenge.to_mongo())
     await record_audit_event(
         db,
         actor_user_id=None,
         action="PHONE_OTP_REQUESTED",
         resource_type="phone_otp",
-        resource_id=payload.phone_number,
+        resource_id=normalized_phone,
         metadata={
             "purpose": payload.purpose,
-            "channel": delivery.channel,
-            "accepted": delivery.accepted,
+            "channel": challenge.delivery_channel,
+            "accepted": True,
         },
         ip_address=ip_address,
     )
-
     return OtpRequestResponse(
-        phone_number=payload.phone_number,
+        phone_number=normalized_phone,
         purpose=payload.purpose,
-        expires_in_seconds=OTP_EXPIRY_SECONDS,
-        delivery_channel=(
-            "sms_provider" if delivery.channel == "sms_provider" else "local_dev_preview"
-        ),
+        expires_in_seconds=settings.otp_expiry_seconds,
+        delivery_channel="demo_fallback" if is_demo_mode else "local_dev_preview",
+        auth_mode="demo_fallback" if is_demo_mode else "local_dev",
+        is_demo_mode=is_demo_mode,
+        demo_otp_preview=otp_code if is_demo_mode else None,
         dev_otp_preview=None if is_prod else otp_code,
+        cooldown_seconds=settings.otp_resend_cooldown_seconds,
+        message=(
+            "Demo OTP Mode active."
+            if is_demo_mode
+            else "Local development OTP generated."
+        ),
     )
 
 
@@ -213,6 +364,8 @@ async def _verify_otp_challenge(
     phone_number: str,
     otp: str,
     purpose: str,
+    settings: Settings,
+    consume: bool = False,
     session: AsyncClientSession | None = None,
 ) -> PhoneOtpChallenge:
     now = utc_now()
@@ -241,38 +394,95 @@ async def _verify_otp_challenge(
             status_code=status.HTTP_400_BAD_REQUEST,
         )
 
-    if challenge.attempts >= OTP_MAX_ATTEMPTS:
+    if challenge.attempts >= settings.otp_max_attempts:
         raise AppError(
             code="otp_attempts_exceeded",
             message="Too many failed OTP attempts. Please request a new OTP.",
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
         )
 
-    if challenge_doc and challenge_doc.get("consumed_at") is not None:
+    if challenge.consumed_at is not None:
         raise AppError(
             code="otp_already_used",
             message="This OTP has already been used. Please request a new OTP.",
             status_code=status.HTTP_400_BAD_REQUEST,
         )
 
-    if not verify_secret(otp, challenge.otp_hash):
-        await db[collections.PHONE_OTP_CHALLENGES].update_one(
-            {"_id": str(challenge.id)},
-            {"$inc": {"attempts": 1}},
+    if challenge.delivery_channel == "message_central" and challenge.verification_id:
+        provider = MessageCentralOtpProvider(settings)
+        res = await provider.verify_otp(
+            phone_number=phone_number,
+            verification_id=challenge.verification_id,
+            code=otp,
         )
-        raise AppError(
-            code="invalid_otp",
-            message="Invalid OTP code",
-            status_code=status.HTTP_401_UNAUTHORIZED,
-        )
+        if not res.verified:
+            if res.error_code == "invalid_otp":
+                await db[collections.PHONE_OTP_CHALLENGES].update_one(
+                    {"_id": str(challenge.id)},
+                    {"$inc": {"attempts": 1}},
+                )
+                raise AppError(
+                    code="invalid_otp",
+                    message=res.error_message or "Invalid OTP code",
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                )
+            if res.error_code == "otp_expired":
+                raise AppError(
+                    code="otp_expired",
+                    message=res.error_message or "OTP has expired. Please request a new OTP.",
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                )
+            if res.error_code == "otp_already_used":
+                raise AppError(
+                    code="otp_already_used",
+                    message=res.error_message or "This OTP has already been used.",
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                )
+            if res.error_code == "otp_attempts_exceeded":
+                raise AppError(
+                    code="otp_attempts_exceeded",
+                    message=res.error_message or "Too many failed OTP attempts.",
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                )
+            if res.error_code == "otp_service_unavailable":
+                raise AppError(
+                    code="otp_service_unavailable",
+                    message=(
+                        res.error_message
+                        or "SMS verification service temporarily unreachable."
+                    ),
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                )
+            raise AppError(
+                code=res.error_code or "otp_verification_failed",
+                message=res.error_message or "OTP verification failed",
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+    else:
+        if not verify_secret(otp, challenge.otp_hash):
+            await db[collections.PHONE_OTP_CHALLENGES].update_one(
+                {"_id": str(challenge.id)},
+                {"$inc": {"attempts": 1}},
+            )
+            raise AppError(
+                code="invalid_otp",
+                message="Invalid OTP code",
+                status_code=status.HTTP_401_UNAUTHORIZED,
+            )
 
+    updates: dict[str, Any] = {}
     if challenge.verified_at is None:
+        updates["verified_at"] = now
+        challenge.verified_at = now
+    if consume and challenge.consumed_at is None:
+        updates["consumed_at"] = now
+        challenge.consumed_at = now
+    if updates:
         await db[collections.PHONE_OTP_CHALLENGES].update_one(
             {"_id": str(challenge.id)},
-            {"$set": {"verified_at": now}},
+            {"$set": updates},
             session=session,
         )
-        challenge.verified_at = now
     return challenge
 
 
@@ -280,37 +490,51 @@ async def verify_phone_otp(
     db: AsyncDatabase[dict[str, Any]],
     *,
     payload: OtpVerifyPayload,
+    settings: Settings,
     ip_address: str | None = None,
 ) -> OtpVerifyResponse:
     """Verify a 6-digit phone OTP challenge and mark matching user as phone-verified."""
-    await _verify_otp_challenge(
+    normalized_phone = _normalize_phone_or_422(payload.phone_number)
+    challenge = await _verify_otp_challenge(
         db,
-        phone_number=payload.phone_number,
+        phone_number=normalized_phone,
         otp=payload.otp,
         purpose=payload.purpose,
+        settings=settings,
+        consume=True,
     )
-    user_doc = await db[collections.USERS].find_one({"phone_number": payload.phone_number})
+    user_doc = await db[collections.USERS].find_one({"phone_number": normalized_phone})
     user = User.from_mongo(user_doc)
-    if user is not None:
+    # Mode C invariant: never mark a genuine user's phone verified via demo fallback
+    allow_verify_flag = not challenge.is_demo_fallback or (
+        normalized_phone in settings.demo_allowed_numbers_set
+    )
+    is_verified_now = bool(user.is_phone_verified) if user is not None else False
+    if user is not None and allow_verify_flag:
         await db[collections.USERS].update_one(
             {"_id": str(user.id)},
             {"$set": {"is_phone_verified": True, "updated_at": utc_now()}},
         )
+        is_verified_now = True
 
     await record_audit_event(
         db,
         actor_user_id=user.id if user else None,
         action="PHONE_OTP_VERIFIED",
         resource_type="phone_otp",
-        resource_id=payload.phone_number,
-        metadata={"purpose": payload.purpose},
+        resource_id=normalized_phone,
+        metadata={
+            "purpose": payload.purpose,
+            "channel": challenge.delivery_channel,
+            "is_demo_fallback": challenge.is_demo_fallback,
+        },
         ip_address=ip_address,
     )
     return OtpVerifyResponse(
-        phone_number=payload.phone_number,
+        phone_number=normalized_phone,
         purpose=payload.purpose,
         verified=True,
-        is_phone_verified=True,
+        is_phone_verified=is_verified_now if user is not None else allow_verify_flag,
     )
 
 
@@ -318,13 +542,15 @@ async def register_user(
     db: AsyncDatabase[dict[str, Any]],
     *,
     payload: RegisterRequest,
+    settings: Settings,
     ip_address: str | None = None,
 ) -> UserSummary:
     """Register a new FARMER or BUYER using phone number, OTP verification, and Argon2 PIN."""
+    normalized_phone = _normalize_phone_or_422(payload.phone_number)
 
     async def _txn(session: AsyncClientSession) -> User:
         existing_phone = await db[collections.USERS].find_one(
-            {"phone_number": payload.phone_number},
+            {"phone_number": normalized_phone},
             {"_id": 1},
             session=session,
         )
@@ -335,23 +561,25 @@ async def register_user(
                 status_code=status.HTTP_409_CONFLICT,
             )
 
-        await _verify_otp_challenge(
+        challenge = await _verify_otp_challenge(
             db,
-            phone_number=payload.phone_number,
+            phone_number=normalized_phone,
             otp=payload.otp,
             purpose="REGISTER",
+            settings=settings,
+            consume=True,
             session=session,
         )
 
         user = User(
             email=None,
-            phone_number=payload.phone_number,
+            phone_number=normalized_phone,
             full_name=payload.full_name,
             preferred_language=payload.preferred_language,
             role=payload.role,
             password_hash=None,
             pin_hash=hash_secret(payload.pin),
-            is_phone_verified=True,
+            is_phone_verified=not challenge.is_demo_fallback,
         )
         await db[collections.USERS].insert_one(user.to_mongo(), session=session)
 
@@ -632,17 +860,21 @@ async def reset_pin_with_otp(
     db: AsyncDatabase[dict[str, Any]],
     *,
     payload: PinResetRequest,
+    settings: Settings,
     ip_address: str | None = None,
 ) -> UserSummary:
     """Reset a user's login PIN after verifying a single-use RESET_PIN OTP challenge."""
     now = utc_now()
+    normalized_phone = _normalize_phone_or_422(payload.phone_number)
     challenge = await _verify_otp_challenge(
         db,
-        phone_number=payload.phone_number,
+        phone_number=normalized_phone,
         otp=payload.otp,
         purpose="RESET_PIN",
+        settings=settings,
+        consume=True,
     )
-    user_doc = await db[collections.USERS].find_one({"phone_number": payload.phone_number})
+    user_doc = await db[collections.USERS].find_one({"phone_number": normalized_phone})
     user = User.from_mongo(user_doc)
     if user is None or not user.is_active:
         raise AppError(
@@ -651,10 +883,6 @@ async def reset_pin_with_otp(
             status_code=status.HTTP_404_NOT_FOUND,
         )
 
-    await db[collections.PHONE_OTP_CHALLENGES].update_one(
-        {"_id": str(challenge.id)},
-        {"$set": {"consumed_at": now}},
-    )
     await db[collections.USERS].update_one(
         {"_id": str(user.id)},
         {
@@ -662,7 +890,9 @@ async def reset_pin_with_otp(
                 "pin_hash": hash_secret(payload.new_pin),
                 "pin_failed_attempts": 0,
                 "pin_locked_until": None,
-                "is_phone_verified": True,
+                "is_phone_verified": (
+                    True if not challenge.is_demo_fallback else user.is_phone_verified
+                ),
                 "updated_at": now,
             }
         },
