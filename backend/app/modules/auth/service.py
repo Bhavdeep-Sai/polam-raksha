@@ -207,7 +207,7 @@ async def request_phone_otp(
         )
 
         if delivery.accepted:
-            expiry_sec = delivery.timeout_seconds or settings.otp_expiry_seconds
+            expiry_sec = max(settings.otp_expiry_seconds, delivery.timeout_seconds or 0)
             channel_name = (
                 "message_central"
                 if settings.otp_provider == "message_central"

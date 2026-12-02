@@ -299,11 +299,14 @@ class MessageCentralOtpProvider:
                         error="Provider returned success without verificationId",
                     )
                 raw_timeout = data.get("timeout")
-                timeout_sec = (
+                provider_timeout = (
                     int(float(raw_timeout))
                     if raw_timeout is not None and str(raw_timeout).replace(".", "", 1).isdigit()
-                    else s.otp_expiry_seconds
+                    else 0
                 )
+                # Message Central often returns "30.0" as resend timeout; never shrink
+                # local challenge validity below configured otp_expiry_seconds (e.g. 300s).
+                timeout_sec = max(s.otp_expiry_seconds, provider_timeout)
                 return OtpDeliveryResult(
                     channel="sms_provider",
                     accepted=True,

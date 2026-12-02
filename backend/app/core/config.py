@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     pin_max_failed_attempts: int = Field(default=5, ge=3, le=20)
     pin_lockout_minutes: int = Field(default=15, ge=1, le=1440)
     otp_length: int = Field(default=6, ge=4, le=8)
-    otp_expiry_seconds: int = Field(default=60, ge=30, le=600)
+    otp_expiry_seconds: int = Field(default=600, ge=30, le=900)
     otp_resend_cooldown_seconds: int = Field(default=60, ge=5, le=300)
     otp_max_attempts: int = Field(default=5, ge=3, le=10)
     otp_per_phone_max_requests: int = Field(default=5, ge=1, le=20)
