@@ -610,6 +610,16 @@ export const apiClient = {
   getMarketPrices: (): Promise<MarketPriceResponse[]> =>
     request<MarketPriceResponse[]>("/market-prices"),
 
+  syncMarketPrices: (): Promise<{
+    synced_count: number;
+    provider_configured: boolean;
+    message: string;
+  }> =>
+    request<{ synced_count: number; provider_configured: boolean; message: string }>(
+      "/market-prices/sync",
+      { method: "POST" },
+    ),
+
   getMyNotifications: (): Promise<NotificationResponse[]> =>
     request<NotificationResponse[]>("/notifications"),
 

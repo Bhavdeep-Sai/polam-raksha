@@ -1,3 +1,5 @@
+import { RefreshCw } from "lucide-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { CurrencyDisplay } from "@/components/common/CurrencyDisplay";
@@ -6,22 +8,74 @@ import { ErrorState } from "@/components/common/ErrorState";
 import { LoadingSkeleton } from "@/components/common/LoadingSkeleton";
 import { PageHeader } from "@/components/common/PageHeader";
 import { StatusBadge } from "@/components/common/StatusBadge";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { useAuth } from "@/features/auth/AuthContext";
 import { useMarketPricesQuery } from "@/hooks/queries";
 import { formatIstDateTime } from "@/lib/format";
-import type { MarketPriceResponse } from "@/services/api";
+import { apiClient, ApiError, type MarketPriceResponse } from "@/services/api";
 
 export function MarketReferencePricesView() {
   const { t, i18n } = useTranslation();
+  const { user } = useAuth();
   const pricesQuery = useMarketPricesQuery();
   const isTelugu = i18n.language.startsWith("te");
+  const canSync = user?.role === "ADMIN" || user?.role === "OPERATOR";
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
+
+  const handleSync = async () => {
+    setIsSyncing(true);
+    setSyncMessage(null);
+    setSyncError(null);
+    try {
+      const res = await apiClient.syncMarketPrices();
+      setSyncMessage(res.message);
+      await pricesQuery.refetch();
+    } catch (err) {
+      setSyncError(err instanceof ApiError ? err.message : t("common.errorTitle"));
+    } finally {
+      setIsSyncing(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
       <PageHeader
         title={t("nav.farmer.prices")}
         description="Reference prices are historical/external observations only and are not guaranteed selling prices."
+        actions={
+          canSync ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isSyncing}
+              onClick={() => void handleSync()}
+            >
+              <RefreshCw
+                className={`h-4 w-4 ${isSyncing ? "animate-spin" : ""}`}
+                aria-hidden="true"
+              />
+              {isSyncing
+                ? t("market.syncingBtn", "Syncing...")
+                : t("market.syncLiveBtn", "Sync Live Mandi Prices")}
+            </Button>
+          ) : null
+        }
       />
+
+      {syncMessage ? (
+        <div
+          role="status"
+          className="rounded-lg border border-brand-primary/30 bg-brand-muted px-4 py-2.5 text-sm font-medium text-brand-ink"
+        >
+          {syncMessage}
+        </div>
+      ) : null}
+
+      {syncError ? <ErrorState message={syncError} /> : null}
 
       {pricesQuery.isPending ? (
         <LoadingSkeleton rows={3} />

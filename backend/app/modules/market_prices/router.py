@@ -4,7 +4,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, Field
-from pymongo import DESCENDING
+from pymongo import ASCENDING, DESCENDING
 from pymongo.asynchronous.database import AsyncDatabase
 
 from app.core.config import Settings, get_settings
@@ -13,6 +13,7 @@ from app.db.mongo import get_db
 from app.modules.auth.dependencies import require_roles
 from app.modules.market_prices.models import MarketReferencePrice
 from app.modules.market_prices.providers import (
+    OptionalDataGovInProvider,
     PriceUnit,
     normalize_price_to_paise_per_kg,
     parse_market_csv,
@@ -90,7 +91,7 @@ async def list_market_prices(
     docs = await (
         db[collections.MARKET_REFERENCE_PRICES]
         .find({})
-        .sort("observed_at", DESCENDING)
+        .sort([("is_simulated", ASCENDING), ("observed_at", DESCENDING)])
         .limit(50)
         .to_list(length=50)
     )
@@ -118,6 +119,101 @@ async def list_market_prices(
         )
         for row in rows
     ]
+
+
+class SyncMarketPricesResponse(BaseModel):
+    synced_count: int
+    provider_configured: bool
+    message: str
+
+
+async def sync_daily_market_prices(
+    db: AsyncDatabase[dict[str, Any]], *, settings: Settings
+) -> SyncMarketPricesResponse:
+    """Fetch latest daily mandi prices from data.gov.in AGMARKNET and upsert into MongoDB."""
+    if not settings.data_gov_in_api_key:
+        return SyncMarketPricesResponse(
+            synced_count=0,
+            provider_configured=False,
+            message=(
+                "DATA_GOV_IN_API_KEY is not configured. Add a free API key from "
+                "data.gov.in to enable automatic daily mandi price updates."
+            ),
+        )
+
+    provider = OptionalDataGovInProvider(settings.data_gov_in_api_key)
+    records = await provider.fetch_records_async()
+    if not records:
+        return SyncMarketPricesResponse(
+            synced_count=0,
+            provider_configured=True,
+            message="No new AGMARKNET mandi records returned right now; existing prices kept.",
+        )
+
+    upserted = 0
+    for rec in records:
+        day_start = rec.observed_at.replace(hour=0, minute=0, second=0, microsecond=0)
+        day_end = day_start + timedelta(days=1)
+        existing = await db[collections.MARKET_REFERENCE_PRICES].find_one(
+            {
+                "commodity_code": rec.commodity_code,
+                "market_name": rec.market_name,
+                "district": rec.district,
+                "source_name": rec.source_name,
+                "observed_at": {"$gte": day_start, "$lt": day_end},
+            },
+            {"_id": 1},
+        )
+        if existing is not None:
+            await db[collections.MARKET_REFERENCE_PRICES].update_one(
+                {"_id": existing["_id"]},
+                {
+                    "$set": {
+                        "original_price_paise": rec.original_price_paise,
+                        "normalized_price_paise_per_kg": rec.normalized_price_paise_per_kg,
+                        "observed_at": rec.observed_at,
+                        "is_simulated": False,
+                    }
+                },
+            )
+        else:
+            row = MarketReferencePrice(
+                commodity_code=rec.commodity_code,
+                commodity_name_en=rec.commodity_name_en,
+                commodity_name_te=rec.commodity_name_te,
+                market_name=rec.market_name,
+                district=rec.district,
+                state=rec.state,
+                grade=rec.grade,
+                price_type=rec.price_type,
+                original_unit=rec.original_unit,
+                original_price_paise=rec.original_price_paise,
+                normalized_price_paise_per_kg=rec.normalized_price_paise_per_kg,
+                observed_at=rec.observed_at,
+                source_name=rec.source_name,
+                is_simulated=False,
+            )
+            await db[collections.MARKET_REFERENCE_PRICES].insert_one(row.to_mongo())
+        upserted += 1
+
+    return SyncMarketPricesResponse(
+        synced_count=upserted,
+        provider_configured=True,
+        message=f"Synced {upserted} live mandi reference prices from AGMARKNET (data.gov.in).",
+    )
+
+
+@router.post(
+    "/sync",
+    response_model=SyncMarketPricesResponse,
+    summary="Sync daily live mandi reference prices from data.gov.in AGMARKNET (admin/operator)",
+)
+async def sync_market_prices_endpoint(
+    _actor: Annotated[User, Depends(require_roles(UserRole.ADMIN, UserRole.OPERATOR))],
+    db: Annotated[AsyncDatabase[dict[str, Any]], Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> SyncMarketPricesResponse:
+    return await sync_daily_market_prices(db, settings=settings)
 
 
 @router.post(
