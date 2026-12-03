@@ -88,12 +88,23 @@ async def list_market_prices(
 ) -> list[MarketPriceResponse]:
     now = utc_now()
     stale_cutoff = timedelta(hours=settings.market_price_stale_hours)
-    docs = await (
+    real_docs = await (
         db[collections.MARKET_REFERENCE_PRICES]
-        .find({})
-        .sort([("is_simulated", ASCENDING), ("observed_at", DESCENDING)])
+        .find({"is_simulated": False})
+        .sort("observed_at", DESCENDING)
         .limit(50)
         .to_list(length=50)
+    )
+    docs = (
+        real_docs
+        if real_docs
+        else await (
+            db[collections.MARKET_REFERENCE_PRICES]
+            .find({})
+            .sort([("is_simulated", ASCENDING), ("observed_at", DESCENDING)])
+            .limit(50)
+            .to_list(length=50)
+        )
     )
     rows = [
         r for doc in docs if (r := MarketReferencePrice.from_mongo(doc)) is not None

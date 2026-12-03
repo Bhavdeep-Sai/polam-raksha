@@ -124,6 +124,12 @@ def parse_market_csv(
     return records
 
 
+_DATA_GOV_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+    "Accept": "application/json",
+}
+
+
 class OptionalDataGovInProvider:
     """Optional Data.gov.in AGMARKNET API adapter; degrades gracefully without API key."""
 
@@ -172,7 +178,7 @@ class OptionalDataGovInProvider:
             return []
         url = f"https://api.data.gov.in/resource/{self.resource_id}"
         try:
-            with httpx.Client(timeout=8.0) as client:
+            with httpx.Client(timeout=15.0, headers=_DATA_GOV_HEADERS) as client:
                 resp = client.get(
                     url,
                     params={"api-key": self.api_key, "format": "json", "limit": 50},
@@ -189,7 +195,7 @@ class OptionalDataGovInProvider:
         url = f"https://api.data.gov.in/resource/{self.resource_id}"
         collected: list[ImportedMarketRecord] = []
         try:
-            async with httpx.AsyncClient(timeout=20.0) as client:
+            async with httpx.AsyncClient(timeout=20.0, headers=_DATA_GOV_HEADERS) as client:
                 for state in ("Andhra Pradesh", "Telangana"):
                     resp = await client.get(
                         url,
