@@ -190,8 +190,8 @@ function AuctionFilterCard({
             onChange={(val) => updateParam("status", val)}
             options={[
               { value: "", label: t("buyer.allStatuses", "All Active Statuses") },
-              { value: "OPEN", label: "OPEN" },
-              { value: "CLOSING", label: "CLOSING" },
+              { value: "OPEN", label: t("status.OPEN", "Open") },
+              { value: "CLOSING", label: t("status.CLOSING", "Closing Soon") },
             ]}
           />
         ) : null}

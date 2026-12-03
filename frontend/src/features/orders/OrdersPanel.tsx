@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -21,6 +22,7 @@ import {
   usePaymentAckMutation,
 } from "@/hooks/queries";
 import { formatIstDateTime } from "@/lib/format";
+import { formatHumanLabel } from "@/lib/status";
 import { getLocalizedCropName } from "@/lib/crop";
 import { ApiError, type OrderStatus, type OrderSummaryResponse } from "@/services/api";
 
@@ -32,6 +34,7 @@ interface OrdersPanelProps {
 
 export function OrdersPanel({ role, filterStatuses, title }: OrdersPanelProps) {
   const { t, i18n } = useTranslation();
+  const queryClient = useQueryClient();
   const ordersQuery = useMyOrdersQuery();
   const confirmMutation = useConfirmOrderMutation();
   const cancelMutation = useCancelOrderMutation();
@@ -59,6 +62,9 @@ export function OrdersPanel({ role, filterStatuses, title }: OrdersPanelProps) {
       setFeedback(successText);
     } catch (err) {
       setErrorMsg(err instanceof ApiError ? err.message : t("common.errorTitle"));
+      void queryClient.invalidateQueries({ queryKey: ["orders"] });
+      void queryClient.invalidateQueries({ queryKey: ["listings"] });
+      void queryClient.invalidateQueries({ queryKey: ["auctions"] });
     }
   };
 
@@ -129,6 +135,10 @@ export function OrdersPanel({ role, filterStatuses, title }: OrdersPanelProps) {
             const payMethod = paymentMethodMap[order.id] ?? "UPI";
             const payRef = paymentRefMap[order.id] ?? "";
             const disputeText = disputeReasonMap[order.id] ?? "";
+            const isOverduePending =
+              order.status === "PENDING_CONFIRMATION" &&
+              new Date(order.pickup_deadline_at).getTime() <= Date.now();
+            const displayStatus = isOverduePending ? "EXPIRED" : order.status;
 
             return (
               <div
@@ -164,16 +174,21 @@ export function OrdersPanel({ role, filterStatuses, title }: OrdersPanelProps) {
                       </p>
                     )}
                     <p className="text-xs text-brand-ink-muted">
-                      {t("orders.paymentStatusLabel", "Payment")}: {order.payment_status}
-                      {order.payment_method ? ` (${order.payment_method})` : ""}
+                      {t("orders.paymentStatusLabel", "Payment")}:{" "}
+                      {t(`status.${order.payment_status}`, {
+                        defaultValue: formatHumanLabel(order.payment_status),
+                      })}
+                      {order.payment_method
+                        ? ` (${formatHumanLabel(order.payment_method)})`
+                        : ""}
                       {order.payment_reference ? ` • Ref: ${order.payment_reference}` : ""}
                     </p>
                   </div>
-                  <StatusBadge status={order.status} />
+                  <StatusBadge status={displayStatus} />
                 </div>
 
                 {/* Buyer Actions */}
-                {role === "BUYER" && order.status === "PENDING_CONFIRMATION" && (
+                {role === "BUYER" && order.status === "PENDING_CONFIRMATION" && !isOverduePending && (
                   <div className="flex flex-wrap items-center gap-2">
                     <Button
                       type="button"
@@ -191,7 +206,17 @@ export function OrdersPanel({ role, filterStatuses, title }: OrdersPanelProps) {
                   </div>
                 )}
 
+                {isOverduePending && (
+                  <p className="text-xs font-medium text-amber-800">
+                    {t(
+                      "orders.deadlinePassedAutoDeclined",
+                      "Pickup deadline has passed; order automatically declined and inventory released.",
+                    )}
+                  </p>
+                )}
+
                 {role === "BUYER" &&
+                  !isOverduePending &&
                   ["PENDING_CONFIRMATION", "CONFIRMED", "RECOVERED"].includes(order.status) && (
                     <div className="flex flex-wrap items-center gap-2 pt-1">
                       <Input

@@ -157,6 +157,103 @@ async def _adjust_buyer_reliability(
         )
 
 
+async def expire_overdue_pending_order(
+    db: AsyncDatabase[dict[str, Any]],
+    *,
+    order: Order,
+    now: datetime | None = None,
+    reason: str = "Pickup deadline passed without buyer confirmation",
+) -> Order:
+    """Auto-decline an unconfirmed order past its deadline, release inventory, and recover."""
+    current_time = _ensure_utc(now or utc_now())
+    if order.status != OrderStatus.PENDING_CONFIRMATION:
+        return order
+
+    listing_doc = await db[collections.PRODUCE_LISTINGS].find_one({"_id": str(order.listing_id)})
+    listing = ProduceListing.from_mongo(listing_doc)
+    if listing is None:
+        return order
+
+    async def _expire_tx(session: AsyncClientSession) -> None:
+        await atomic_update_with_version(
+            db[collections.ORDERS],
+            doc_id=order.id,
+            expected_version=order.version,
+            set_fields={
+                "status": OrderStatus.EXPIRED.value,
+                "cancellation_reason": reason,
+                "updated_at": current_time,
+            },
+            session=session,
+        )
+        await atomic_release_inventory(
+            db, listing_id=listing.id, release_grams=order.quantity_grams, session=session
+        )
+        rel_event = BuyerReliabilityEvent(
+            buyer_id=order.buyer_id,
+            order_id=order.id,
+            event_type="CONFIRMATION_TIMEOUT",
+            score_delta=-5,
+            reason=reason,
+        )
+        await db[collections.BUYER_RELIABILITY_EVENTS].insert_one(
+            rel_event.to_mongo(), session=session
+        )
+        profile_doc = await db[collections.BUYER_PROFILES].find_one(
+            {"user_id": str(order.buyer_id)}, session=session
+        )
+        profile = BuyerProfile.from_mongo(profile_doc)
+        if profile is not None:
+            await db[collections.BUYER_PROFILES].update_one(
+                {"_id": str(profile.id)},
+                {"$set": {"reliability_score": max(0, profile.reliability_score - 5)}},
+                session=session,
+            )
+        await emit_notification_outbox(
+            db,
+            event_id=f"confirm-timeout-{order.id}",
+            event_type="BUYER_CONFIRMATION_TIMEOUT",
+            recipient_user_ids=[order.farmer_id, order.buyer_id],
+            title="Order Auto-Declined (Deadline Passed)",
+            body=(
+                f"{order.quantity_grams / 1000:.1f} kg order was automatically declined "
+                "because pickup confirmation deadline passed; inventory released for recovery."
+            ),
+            metadata={"order_id": str(order.id), "listing_id": str(listing.id)},
+            session=session,
+        )
+        await record_audit_event(
+            db,
+            actor_user_id=None,
+            acting_as_farmer_id=order.farmer_id,
+            action="ORDER_AUTO_EXPIRED",
+            resource_type="order",
+            resource_id=str(order.id),
+            metadata={"reason": reason, "released_grams": order.quantity_grams},
+            session=session,
+        )
+
+    try:
+        await run_in_transaction(db, _expire_tx)
+    except AppError:
+        refreshed = await db[collections.ORDERS].find_one({"_id": str(order.id)})
+        return Order.from_mongo(refreshed) or order
+
+    await recover_released_inventory(
+        db,
+        listing_id=listing.id,
+        cancelled_order_id=order.id,
+        cancelling_buyer_id=order.buyer_id,
+        released_grams=order.quantity_grams,
+        actor_user_id=listing.farmer_id,
+        now=current_time,
+        auto_approve=listing.auto_allocate_approved,
+        is_simulated=order.is_simulated,
+    )
+    refreshed = await db[collections.ORDERS].find_one({"_id": str(order.id)})
+    return Order.from_mongo(refreshed) or order
+
+
 async def list_my_orders(
     db: AsyncDatabase[dict[str, Any]], *, current_user: User
 ) -> list[OrderSummaryResponse]:
@@ -182,6 +279,18 @@ async def list_my_orders(
     orders = [o for d in docs if (o := Order.from_mongo(d)) is not None]
     if not orders:
         return []
+
+    now = utc_now()
+    resolved_orders: list[Order] = []
+    for o in orders:
+        if (
+            o.status == OrderStatus.PENDING_CONFIRMATION
+            and _ensure_utc(o.pickup_deadline_at) <= now
+        ):
+            resolved_orders.append(await expire_overdue_pending_order(db, order=o, now=now))
+        else:
+            resolved_orders.append(o)
+    orders = resolved_orders
 
     order_ids = [str(o.id) for o in orders]
     col_docs = await db[collections.COLLECTION_RECORDS].find(
@@ -243,6 +352,12 @@ async def get_order_detail(
 ) -> OrderSummaryResponse:
     order = await _load_order_or_404(db, order_id)
     await _authorize_order_view(db, order=order, current_user=current_user)
+    now = utc_now()
+    if (
+        order.status == OrderStatus.PENDING_CONFIRMATION
+        and _ensure_utc(order.pickup_deadline_at) <= now
+    ):
+        order = await expire_overdue_pending_order(db, order=order, now=now)
     return await _to_order_response(db, order)
 
 
@@ -272,9 +387,13 @@ async def confirm_order(
 
     now = utc_now()
     if _ensure_utc(order.pickup_deadline_at) <= now:
+        await expire_overdue_pending_order(db, order=order, now=now)
         raise AppError(
             code="pickup_deadline_passed",
-            message="Pickup deadline has already passed",
+            message=(
+                "Pickup deadline has passed; this unconfirmed order has been "
+                "automatically declined and released."
+            ),
             status_code=status.HTTP_409_CONFLICT,
         )
 

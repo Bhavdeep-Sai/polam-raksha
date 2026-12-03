@@ -26,6 +26,9 @@ export const STATUS_REGISTRY: Record<string, StatusMeta> = {
   PENDING_CONFIRMATION: { tone: "warning", labelKey: "status.PENDING_CONFIRMATION", icon: "clock" },
   CLOSING: { tone: "warning", labelKey: "status.CLOSING", icon: "clock" },
   ALLOCATED: { tone: "info", labelKey: "status.ALLOCATED", icon: "info" },
+  PARTIALLY_ALLOCATED: { tone: "info", labelKey: "status.PARTIALLY_ALLOCATED", icon: "info" },
+  FULLY_ALLOCATED: { tone: "success", labelKey: "status.FULLY_ALLOCATED", icon: "check" },
+  SETTLED: { tone: "success", labelKey: "status.SETTLED", icon: "check" },
   IN_TRANSIT: { tone: "info", labelKey: "status.IN_TRANSIT", icon: "clock" },
   DRAFT: { tone: "neutral", labelKey: "status.DRAFT", icon: "info" },
   CLOSED: { tone: "neutral", labelKey: "status.CLOSED", icon: "x" },
@@ -33,14 +36,31 @@ export const STATUS_REGISTRY: Record<string, StatusMeta> = {
   EXPIRED: { tone: "danger", labelKey: "status.EXPIRED", icon: "alert" },
   CANCELLED: { tone: "danger", labelKey: "status.CANCELLED", icon: "x" },
   CANCELLED_BY_BUYER: { tone: "danger", labelKey: "status.CANCELLED_BY_BUYER", icon: "alert" },
+  MISSED_COLLECTION: { tone: "danger", labelKey: "status.MISSED_COLLECTION", icon: "alert" },
+  DISPUTED: { tone: "danger", labelKey: "status.DISPUTED", icon: "alert" },
+  VERIFIED: { tone: "success", labelKey: "status.VERIFIED", icon: "check" },
+  PENDING: { tone: "warning", labelKey: "status.PENDING", icon: "clock" },
+  REJECTED: { tone: "danger", labelKey: "status.REJECTED", icon: "x" },
+  SOLVED: { tone: "info", labelKey: "status.SOLVED", icon: "info" },
+  APPROVED: { tone: "success", labelKey: "status.APPROVED", icon: "check" },
+  FAILED: { tone: "danger", labelKey: "status.FAILED", icon: "alert" },
+  DELIVERED: { tone: "success", labelKey: "status.DELIVERED", icon: "check" },
+  ACKNOWLEDGED: { tone: "neutral", labelKey: "status.ACKNOWLEDGED", icon: "check" },
   UNAVAILABLE: { tone: "danger", labelKey: "status.UNAVAILABLE", icon: "alert" },
 };
 
+export function formatHumanLabel(raw: string): string {
+  const cleaned = raw.trim().replace(/[_-]+/g, " ").toLowerCase();
+  if (!cleaned) return raw;
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+}
+
 export function getStatusMeta(status: string): StatusMeta {
+  const upper = status.toUpperCase();
   return (
-    STATUS_REGISTRY[status.toUpperCase()] ?? {
+    STATUS_REGISTRY[upper] ?? {
       tone: "neutral",
-      labelKey: status,
+      labelKey: `status.${upper}`,
       icon: "info",
     }
   );

@@ -22,9 +22,8 @@ from app.modules.listings.models import ListingStatus, ProduceListing
 from app.modules.notifications.service import emit_notification_outbox, process_notification_outbox
 from app.modules.orders.models import Order, OrderStatus
 from app.modules.orders.recovery import recover_released_inventory
-from app.modules.reliability.models import BuyerReliabilityEvent
 from app.modules.system.models import ScheduledJob, TransactionalOutboxEvent
-from app.modules.users.models import BuyerProfile, User
+from app.modules.users.models import User
 from app.shared.time import utc_now
 
 logger = logging.getLogger(__name__)
@@ -297,77 +296,14 @@ async def _handle_approval_deadline(
 async def _handle_buyer_confirmation_timeout(
     db: AsyncDatabase[dict[str, Any]], *, order_id: uuid.UUID, now: datetime
 ) -> None:
+    from app.modules.orders.service import expire_overdue_pending_order
+
     order_doc = await db[collections.ORDERS].find_one({"_id": str(order_id)})
     order = Order.from_mongo(order_doc)
     if order is None or order.status != OrderStatus.PENDING_CONFIRMATION:
         return
-
-    listing_doc = await db[collections.PRODUCE_LISTINGS].find_one({"_id": str(order.listing_id)})
-    listing = ProduceListing.from_mongo(listing_doc)
-    if listing is None:
-        return
-
-    async def _expire_tx(session: AsyncClientSession) -> None:
-        await atomic_update_with_version(
-            db[collections.ORDERS],
-            doc_id=order.id,
-            expected_version=order.version,
-            set_fields={
-                "status": OrderStatus.EXPIRED.value,
-                "cancellation_reason": "Buyer confirmation timeout",
-                "updated_at": now,
-            },
-            session=session,
-        )
-        await atomic_release_inventory(
-            db, listing_id=listing.id, release_grams=order.quantity_grams, session=session
-        )
-        rel_event = BuyerReliabilityEvent(
-            buyer_id=order.buyer_id,
-            order_id=order.id,
-            event_type="CONFIRMATION_TIMEOUT",
-            score_delta=-5,
-            reason="Buyer failed to confirm order before confirmation deadline",
-        )
-        await db[collections.BUYER_RELIABILITY_EVENTS].insert_one(
-            rel_event.to_mongo(), session=session
-        )
-        profile_doc = await db[collections.BUYER_PROFILES].find_one(
-            {"user_id": str(order.buyer_id)}, session=session
-        )
-        profile = BuyerProfile.from_mongo(profile_doc)
-        if profile is not None:
-            await db[collections.BUYER_PROFILES].update_one(
-                {"_id": str(profile.id)},
-                {"$set": {"reliability_score": max(0, profile.reliability_score - 5)}},
-                session=session,
-            )
-        await emit_notification_outbox(
-            db,
-            event_id=f"confirm-timeout-{order.id}",
-            event_type="BUYER_CONFIRMATION_TIMEOUT",
-            recipient_user_ids=[order.farmer_id, order.buyer_id],
-            title="Order Confirmation Timed Out",
-            body=(
-                f"{order.quantity_grams / 1000:.1f} kg order expired due to no buyer confirmation "
-                "and was released for standby recovery."
-            ),
-            metadata={"order_id": str(order.id), "listing_id": str(listing.id)},
-            session=session,
-        )
-
-    await run_in_transaction(db, _expire_tx)
-
-    await recover_released_inventory(
-        db,
-        listing_id=listing.id,
-        cancelled_order_id=order.id,
-        cancelling_buyer_id=order.buyer_id,
-        released_grams=order.quantity_grams,
-        actor_user_id=listing.farmer_id,
-        now=now,
-        auto_approve=listing.auto_allocate_approved,
-        is_simulated=order.is_simulated,
+    await expire_overdue_pending_order(
+        db, order=order, now=now, reason="Buyer confirmation timeout"
     )
 
 
@@ -567,6 +503,20 @@ async def process_due_jobs(
                     }
                 },
             )
+
+    overdue_docs = await db[collections.ORDERS].find(
+        {
+            "status": OrderStatus.PENDING_CONFIRMATION.value,
+            "pickup_deadline_at": {"$lte": current_time},
+        }
+    ).to_list(length=batch_size)
+    if overdue_docs:
+        from app.modules.orders.service import expire_overdue_pending_order
+
+        for od in overdue_docs:
+            overdue_order = Order.from_mongo(od)
+            if overdue_order is not None:
+                await expire_overdue_pending_order(db, order=overdue_order, now=current_time)
 
     await process_notification_outbox(db, now=current_time)
     return processed

@@ -66,22 +66,36 @@ function FarmerSummaryStats({
   );
 }
 
+function getEffectiveListingStatus(item: FarmerListingDetailResponse): string {
+  if (item.status === "EXPIRED" || item.status === "CANCELLED" || item.status === "COMPLETED") {
+    return item.status;
+  }
+  if (
+    item.status === "FULLY_ALLOCATED" &&
+    item.reserved_quantity_grams === 0 &&
+    item.collected_quantity_grams > 0
+  ) {
+    return "COMPLETED";
+  }
+  if (new Date(item.spoilage_deadline_at).getTime() <= Date.now()) {
+    return item.collected_quantity_grams > 0 && item.reserved_quantity_grams === 0
+      ? "COMPLETED"
+      : "EXPIRED";
+  }
+  return item.status;
+}
+
+function isListingActive(item: FarmerListingDetailResponse): boolean {
+  const eff = getEffectiveListingStatus(item);
+  return eff !== "EXPIRED" && eff !== "CANCELLED" && eff !== "COMPLETED";
+}
+
 function FarmerSellHome() {
   const { t } = useTranslation();
   const myListingsQuery = useMyListingsQuery();
 
   const listings = myListingsQuery.data ?? [];
-  const activeListings = listings.filter(
-    (item) =>
-      item.status !== "EXPIRED" &&
-      item.status !== "CANCELLED" &&
-      !(
-        item.status === "ACTIVE" &&
-        item.reserved_quantity_grams === 0 &&
-        item.collected_quantity_grams === 0 &&
-        new Date(item.spoilage_deadline_at).getTime() <= Date.now()
-      ),
-  );
+  const activeListings = listings.filter(isListingActive);
   const totalAvailableGrams = activeListings.reduce(
     (sum, item) => sum + item.available_quantity_grams,
     0,
@@ -131,17 +145,7 @@ function FarmerAuctionsView() {
   const [viewAuctionId, setViewAuctionId] = useState<string | null>(null);
 
   const listings = myListingsQuery.data ?? [];
-  const activeListings = listings.filter(
-    (item) =>
-      item.status !== "EXPIRED" &&
-      item.status !== "CANCELLED" &&
-      !(
-        item.status === "ACTIVE" &&
-        item.reserved_quantity_grams === 0 &&
-        item.collected_quantity_grams === 0 &&
-        new Date(item.spoilage_deadline_at).getTime() <= Date.now()
-      ),
-  );
+  const activeListings = listings.filter(isListingActive);
   const totalAvailableGrams = activeListings.reduce(
     (sum, item) => sum + item.available_quantity_grams,
     0,
@@ -191,14 +195,7 @@ function FarmerAuctionsView() {
           <EmptyState title={t("landing.liveListingsEmpty")} />
         ) : (
           (() => {
-            const getEffectiveStatus = (item: FarmerListingDetailResponse) =>
-              item.status === "EXPIRED" ||
-              (item.status === "ACTIVE" &&
-                item.reserved_quantity_grams === 0 &&
-                item.collected_quantity_grams === 0 &&
-                new Date(item.spoilage_deadline_at).getTime() <= Date.now())
-                ? "EXPIRED"
-                : item.status;
+            const getEffectiveStatus = getEffectiveListingStatus;
 
             const isOpenForBuyers = (item: FarmerListingDetailResponse) => {
               const eff = getEffectiveStatus(item);

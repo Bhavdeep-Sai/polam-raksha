@@ -2,7 +2,7 @@ import { AlertTriangle, CheckCircle2, Clock, Info, XCircle } from "lucide-react"
 import { useTranslation } from "react-i18next";
 
 import { Badge } from "@/components/ui/badge";
-import { getStatusMeta, STATUS_TONE_CLASSES } from "@/lib/status";
+import { formatHumanLabel, getStatusMeta, STATUS_TONE_CLASSES } from "@/lib/status";
 
 interface StatusBadgeProps {
   status: string;
@@ -21,7 +21,7 @@ export function StatusBadge({ status, labelOverride }: StatusBadgeProps) {
   const { t } = useTranslation();
   const meta = getStatusMeta(status);
   const Icon = ICONS[meta.icon];
-  const label = labelOverride ?? t(meta.labelKey, { defaultValue: status });
+  const label = labelOverride ?? t(meta.labelKey, { defaultValue: formatHumanLabel(status) });
 
   return (
     <Badge className={STATUS_TONE_CLASSES[meta.tone]}>

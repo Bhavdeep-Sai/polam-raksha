@@ -277,9 +277,9 @@ function AdminOperationsView() {
             onChange={setVerificationFilter}
             options={[
               { value: "", label: t("admin.allVerifications", "All Verification States") },
-              { value: "VERIFIED", label: "VERIFIED" },
-              { value: "PENDING", label: "PENDING" },
-              { value: "REJECTED", label: "REJECTED" },
+              { value: "VERIFIED", label: t("status.VERIFIED", "Verified") },
+              { value: "PENDING", label: t("status.PENDING", "Pending") },
+              { value: "REJECTED", label: t("status.REJECTED", "Rejected") },
             ]}
           />
         </div>
@@ -502,11 +502,11 @@ function AdminAuctionsView() {
           onChange={setStatusFilter}
           options={[
             { value: "", label: t("buyer.allStatuses") },
-            { value: "OPEN", label: "OPEN" },
-            { value: "CLOSING", label: "CLOSING" },
-            { value: "CLOSED", label: "CLOSED" },
-            { value: "SETTLED", label: "SETTLED" },
-            { value: "CANCELLED", label: "CANCELLED" },
+            { value: "OPEN", label: t("status.OPEN", "Open") },
+            { value: "CLOSING", label: t("status.CLOSING", "Closing Soon") },
+            { value: "CLOSED", label: t("status.CLOSED", "Closed") },
+            { value: "SETTLED", label: t("status.SETTLED", "Settled") },
+            { value: "CANCELLED", label: t("status.CANCELLED", "Cancelled") },
           ]}
         />
       </Card>
@@ -617,10 +617,10 @@ function AdminFailedCollectionsView() {
           onChange={setClassification}
           options={[
             { value: "", label: t("admin.allClassifications", "All Classifications") },
-            { value: "CANCELLED_BY_BUYER", label: "CANCELLED_BY_BUYER" },
-            { value: "MISSED_COLLECTION", label: "MISSED_COLLECTION" },
-            { value: "EXPIRED", label: "EXPIRED" },
-            { value: "DISPUTED", label: "DISPUTED" },
+            { value: "CANCELLED_BY_BUYER", label: t("status.CANCELLED_BY_BUYER", "Cancelled by buyer") },
+            { value: "MISSED_COLLECTION", label: t("status.MISSED_COLLECTION", "Missed collection") },
+            { value: "EXPIRED", label: t("status.EXPIRED", "Expired") },
+            { value: "DISPUTED", label: t("status.DISPUTED", "Disputed") },
           ]}
         />
       </Card>
