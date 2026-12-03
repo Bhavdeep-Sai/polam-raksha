@@ -85,55 +85,77 @@ export function MarketReferencePricesView() {
           onRetry={() => void pricesQuery.refetch()}
         />
       ) : (
-        <Card className="space-y-4">
-          <DataTable<MarketPriceResponse>
-            columns={[
-              {
-                key: "commodity",
-                header: "Commodity",
-                render: (row) =>
-                  isTelugu ? row.commodity_name_te : row.commodity_name_en,
-              },
-              {
-                key: "market",
-                header: "Market",
-                render: (row) => `${row.market_name}, ${row.district}`,
-              },
-              {
-                key: "price_kg",
-                header: "Normalized / kg",
-                render: (row) => (
-                  <CurrencyDisplay paise={row.normalized_price_paise_per_kg} />
-                ),
-              },
-              {
-                key: "freshness",
-                header: "Freshness",
-                render: (row) => (
-                  <div className="flex flex-wrap items-center gap-1.5">
+        <div className="space-y-4">
+          <div className="rounded-xl border border-brand-border bg-brand-surface px-4 py-3 text-xs leading-relaxed text-brand-ink-muted">
+            <span className="font-semibold text-brand-ink">
+              {t("market.sourceLabel", "Data Source")}:
+            </span>{" "}
+            {t(
+              "market.sourceNotice",
+              "Integrated with Government of India AGMARKNET daily mandi prices via",
+            )}{" "}
+            <a
+              href="https://www.data.gov.in/resource/current-daily-price-various-commodities-various-markets-mandi"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-brand-primary underline hover:text-brand-primary-hover"
+            >
+              data.gov.in (AGMARKNET)
+            </a>
+            .{" "}
+            {pricesQuery.data.some((r) => r.is_simulated) ? (
+              <span className="font-semibold text-amber-900">
+                {t(
+                  "market.simulatedFallbackNotice",
+                  "Currently showing simulated demo reference rows while live AGMARKNET sync is unavailable.",
+                )}
+              </span>
+            ) : null}
+          </div>
+
+          <Card className="space-y-4">
+            <DataTable<MarketPriceResponse>
+              columns={[
+                {
+                  key: "commodity",
+                  header: "Commodity",
+                  render: (row) =>
+                    isTelugu ? row.commodity_name_te : row.commodity_name_en,
+                },
+                {
+                  key: "market",
+                  header: "Market",
+                  render: (row) => `${row.market_name}, ${row.district}`,
+                },
+                {
+                  key: "price_kg",
+                  header: "Normalized / kg",
+                  render: (row) => (
+                    <CurrencyDisplay paise={row.normalized_price_paise_per_kg} />
+                  ),
+                },
+                {
+                  key: "freshness",
+                  header: "Freshness",
+                  render: (row) => (
                     <StatusBadge
                       status={row.is_stale ? "EXPIRED" : "ACTIVE"}
                       labelOverride={row.is_stale ? "Stale" : "Recent"}
                     />
-                    {row.is_simulated ? (
-                      <span className="rounded border border-brand-accent bg-amber-50 px-1.5 py-0.5 text-xs font-bold">
-                        {t("common.simulatedLabel")}
-                      </span>
-                    ) : null}
-                  </div>
-                ),
-              },
-              {
-                key: "observed",
-                header: "Observed (IST)",
-                render: (row) => formatIstDateTime(row.observed_at, i18n.language),
-              },
-            ]}
-            rows={pricesQuery.data}
-            getRowKey={(row) => row.id}
-            emptyTitle={t("common.noRecords")}
-          />
-        </Card>
+                  ),
+                },
+                {
+                  key: "observed",
+                  header: "Observed (IST)",
+                  render: (row) => formatIstDateTime(row.observed_at, i18n.language),
+                },
+              ]}
+              rows={pricesQuery.data}
+              getRowKey={(row) => row.id}
+              emptyTitle={t("common.noRecords")}
+            />
+          </Card>
+        </div>
       )}
     </div>
   );
