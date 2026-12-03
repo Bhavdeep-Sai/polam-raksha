@@ -189,7 +189,7 @@ class OptionalDataGovInProvider:
         url = f"https://api.data.gov.in/resource/{self.resource_id}"
         collected: list[ImportedMarketRecord] = []
         try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
+            async with httpx.AsyncClient(timeout=20.0) as client:
                 for state in ("Andhra Pradesh", "Telangana"):
                     resp = await client.get(
                         url,
@@ -197,7 +197,7 @@ class OptionalDataGovInProvider:
                             "api-key": self.api_key,
                             "format": "json",
                             "limit": 25,
-                            "filters[state]": state,
+                            "filters[state.keyword]": state,
                         },
                     )
                     if resp.status_code == 200:

@@ -30,6 +30,7 @@ logger = logging.getLogger(__name__)
 
 MAX_JOB_ATTEMPTS = 5
 JOB_LEASE_SECONDS = 60
+_last_market_sync_attempt_at: datetime | None = None
 
 
 def _ensure_utc(dt: datetime) -> datetime:
@@ -521,23 +522,30 @@ async def process_due_jobs(
     await process_notification_outbox(db, now=current_time)
 
     # Automatic daily AGMARKNET market price sync (if DATA_GOV_IN_API_KEY is configured)
+    global _last_market_sync_attempt_at
     from app.core.config import get_settings
 
     settings = get_settings()
     if settings.data_gov_in_api_key and settings.app_env != "test":
-        recent_sync = await db[collections.MARKET_REFERENCE_PRICES].find_one(
-            {
-                "source_name": "DATA_GOV_IN",
-                "created_at": {"$gte": current_time - timedelta(hours=12)},
-            },
-            {"_id": 1},
+        cooldown_ok = (
+            _last_market_sync_attempt_at is None
+            or (current_time - _last_market_sync_attempt_at) >= timedelta(hours=1)
         )
-        if recent_sync is None:
-            from app.modules.market_prices.router import sync_daily_market_prices
+        if cooldown_ok:
+            recent_sync = await db[collections.MARKET_REFERENCE_PRICES].find_one(
+                {
+                    "source_name": "DATA_GOV_IN",
+                    "created_at": {"$gte": current_time - timedelta(hours=12)},
+                },
+                {"_id": 1},
+            )
+            if recent_sync is None:
+                _last_market_sync_attempt_at = current_time
+                from app.modules.market_prices.router import sync_daily_market_prices
 
-            try:
-                await sync_daily_market_prices(db, settings=settings)
-            except Exception as exc:
-                logger.warning("Daily market price sync failed: %s", exc)
+                try:
+                    await sync_daily_market_prices(db, settings=settings)
+                except Exception as exc:
+                    logger.warning("Daily market price sync failed: %s", exc)
 
     return processed
