@@ -79,6 +79,11 @@ function AdminOperationsView() {
 
   const ov = overviewQuery.data;
 
+  const pendingOperators = useMemo(
+    () => (usersQuery.data ?? []).filter((u) => u.role === "OPERATOR" && !u.is_active),
+    [usersQuery.data],
+  );
+
   const filteredUsers = useMemo(() => {
     const q = userSearch.trim().toLowerCase();
     return (usersQuery.data ?? []).filter((u) => {
@@ -243,6 +248,27 @@ function AdminOperationsView() {
         </div>
         {userActionError ? <ErrorState message={userActionError} /> : null}
 
+        {pendingOperators.length > 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+            <span className="font-semibold">
+              {t("admin.pendingOperatorsBanner", {
+                count: pendingOperators.length,
+                defaultValue: `${pendingOperators.length} operator registration(s) awaiting admin approval.`,
+              })}
+            </span>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setRoleFilter("OPERATOR");
+                setStatusFilter("INACTIVE");
+              }}
+            >
+              {t("admin.filterPendingOperatorsBtn", "Review Pending Operators")}
+            </Button>
+          </div>
+        ) : null}
+
         <div className="grid gap-2 sm:grid-cols-4">
           <Input
             placeholder={t("admin.searchUsersPlaceholder", "Search name, phone, district...")}
@@ -328,7 +354,9 @@ function AdminOperationsView() {
                     >
                       {u.is_active
                         ? t("admin.deactivateBtn", "Deactivate")
-                        : t("admin.activateBtn", "Activate")}
+                        : u.role === "OPERATOR"
+                          ? t("admin.approveOperatorBtn", "Approve Operator")
+                          : t("admin.activateBtn", "Activate")}
                     </Button>
                     {u.role === "BUYER" && u.verification_status !== "VERIFIED" ? (
                       <Button

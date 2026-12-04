@@ -238,6 +238,8 @@
     "addressLabel": "Exact Pickup Address (kept private)",
     "businessNameLabel": "Business Name",
     "createAccountButton": "Create Account",
+    "operatorApprovalNote": "Operator accounts require admin approval before you can sign in.",
+    "registerOperatorPendingSuccess": "Operator registration submitted! An administrator must approve your account before you can sign in.",
     "registerSuccess": "Account created. You can now sign in."
   },
   "pwa": {
@@ -490,6 +492,9 @@
     "colShelfLife": "Shelf Life",
     "deactivateBtn": "Deactivate",
     "activateBtn": "Activate",
+    "approveOperatorBtn": "Approve Operator",
+    "pendingOperatorsBanner": "{{count}} operator registration(s) awaiting admin approval.",
+    "filterPendingOperatorsBtn": "Review Pending Operators",
     "verifyBuyerBtn": "Verify Buyer",
     "operatorPermissionsTitle": "Operator Permissions",
     "revokeBtn": "Revoke",

@@ -238,6 +238,8 @@
     "addressLabel": "சேகரிப்பு முகவரி (ரகசியம்)",
     "businessNameLabel": "வணிகப் பெயர்",
     "createAccountButton": "பதிவு செய்",
+    "operatorApprovalNote": "ஆபரேட்டர் கணக்குகளுக்கு உள்நுழையும் முன் நிர்வாகி ஒப்புதல் தேவை.",
+    "registerOperatorPendingSuccess": "ஆபரேட்டர் பதிவு சமர்ப்பிக்கப்பட்டது! நீங்கள் உள்நுழையும் முன் நிர்வாகி உங்கள் கணக்கை அங்கீகரிக்க வேண்டும்.",
     "registerSuccess": "கணக்கு உருவாக்கப்பட்டது. இப்போது உள்நுழையலாம்."
   },
   "pwa": {
@@ -490,6 +492,9 @@
     "colShelfLife": "சேமிப்புக் காலம்",
     "deactivateBtn": "செயலிழக்கச் செய்",
     "activateBtn": "செயல்படுத்து",
+    "approveOperatorBtn": "ஆபரேட்டரை அங்கீகரி",
+    "pendingOperatorsBanner": "{{count}} ஆபரேட்டர் பதிவு(கள்) நிர்வாகி ஒப்புதலுக்காகக் காத்திருக்கின்றன.",
+    "filterPendingOperatorsBtn": "நிலுவையிலுள்ள ஆபரேட்டர்களைப் பார்",
     "verifyBuyerBtn": "வாங்குபவரைச் சரிபார்",
     "operatorPermissionsTitle": "ஆபரேட்டர் அனுமதிகள்",
     "revokeBtn": "ரத்து செய்",

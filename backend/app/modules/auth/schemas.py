@@ -39,7 +39,7 @@ class OtpVerifyResponse(BaseModel):
 
 class RegisterRequest(BaseModel):
     full_name: str = Field(min_length=2, max_length=150)
-    role: Literal[UserRole.FARMER, UserRole.BUYER]
+    role: Literal[UserRole.FARMER, UserRole.BUYER, UserRole.OPERATOR]
     phone_number: str = Field(min_length=10, max_length=20)
     pin: str = Field(pattern=r"^\d{4,6}$")
     otp: str = Field(pattern=r"^\d{6}$")

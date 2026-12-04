@@ -579,6 +579,7 @@ async def register_user(
             role=payload.role,
             password_hash=None,
             pin_hash=hash_secret(payload.pin),
+            is_active=payload.role != UserRole.OPERATOR,
             is_phone_verified=not challenge.is_demo_fallback,
         )
         await db[collections.USERS].insert_one(user.to_mongo(), session=session)
@@ -609,7 +610,11 @@ async def register_user(
             action="USER_REGISTERED",
             resource_type="user",
             resource_id=str(user.id),
-            metadata={"role": user.role.value, "auth_method": "phone_otp_pin"},
+            metadata={
+                "role": user.role.value,
+                "auth_method": "phone_otp_pin",
+                "pending_admin_approval": payload.role == UserRole.OPERATOR,
+            },
             ip_address=ip_address,
             session=session,
         )
@@ -654,7 +659,7 @@ async def authenticate_pin_user(
     user = User.from_mongo(user_doc)
     now = utc_now()
 
-    if user is None or not user.is_active or not user.pin_hash:
+    if user is None or not user.pin_hash:
         raise AppError(
             code="invalid_pin_credentials",
             message="Invalid phone number or PIN",
@@ -698,6 +703,19 @@ async def authenticate_pin_user(
             metadata={"failed_attempts": new_attempts},
             ip_address=ip_address,
         )
+        raise AppError(
+            code="invalid_pin_credentials",
+            message="Invalid phone number or PIN",
+            status_code=status.HTTP_401_UNAUTHORIZED,
+        )
+
+    if not user.is_active:
+        if user.role == UserRole.OPERATOR:
+            raise AppError(
+                code="operator_pending_approval",
+                message="Your operator account is pending admin approval.",
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
         raise AppError(
             code="invalid_pin_credentials",
             message="Invalid phone number or PIN",

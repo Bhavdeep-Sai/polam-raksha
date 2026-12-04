@@ -118,7 +118,7 @@ async def otp_verify(
     "/register",
     response_model=UserSummary,
     status_code=status.HTTP_201_CREATED,
-    summary="Register a new farmer or buyer account using phone number, OTP, and PIN",
+    summary="Register a farmer, buyer, or pending operator using phone, OTP, and PIN",
 )
 async def register(
     payload: RegisterRequest,

@@ -238,6 +238,8 @@
     "addressLabel": "సేకరణ చిరునామా (రహస్యంగా ఉంచబడుతుంది)",
     "businessNameLabel": "వ్యాపార పేరు",
     "createAccountButton": "నమోదు పూర్తి చేయండి",
+    "operatorApprovalNote": "ఆపరేటర్ ఖాతాలకు మీరు లాగిన్ చేసే ముందు అడ్మిన్ ఆమోదం అవసరం.",
+    "registerOperatorPendingSuccess": "ఆపరేటర్ నమోదు పూర్తయింది! మీరు లాగిన్ చేసే ముందు అడ్మినిస్ట్రేటర్ మీ ఖాతాను ఆమోదించాలి.",
     "registerSuccess": "ఖాతా సృష్టించబడింది. దయచేసి లాగిన్ చేయండి."
   },
   "pwa": {
@@ -490,6 +492,9 @@
     "colShelfLife": "నిల్వ కాలం",
     "deactivateBtn": "నిష్క్రియం చేయి",
     "activateBtn": "సక్రియం చేయి",
+    "approveOperatorBtn": "ఆపరేటర్‌ను ఆమోదించు",
+    "pendingOperatorsBanner": "{{count}} ఆపరేటర్ నమోదు(లు) అడ్మిన్ ఆమోదం కోసం వేచి ఉన్నాయి.",
+    "filterPendingOperatorsBtn": "పెండింగ్ ఆపరేటర్లను సమీక్షించు",
     "verifyBuyerBtn": "కొనుగోలుదారుని ధృవీకరించు",
     "operatorPermissionsTitle": "ఆపరేటర్ అనుమతులు",
     "revokeBtn": "రద్దు చేయి",

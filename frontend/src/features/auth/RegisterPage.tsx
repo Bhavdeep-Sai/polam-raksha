@@ -17,7 +17,7 @@ import { apiClient, ApiError } from "@/services/api";
 
 const registerSchema = z.object({
   full_name: z.string().min(2, "Enter your full name"),
-  role: z.enum(["FARMER", "BUYER"]),
+  role: z.enum(["FARMER", "BUYER", "OPERATOR"]),
   phone_number: z.string().min(10, "Enter a valid phone number").max(20),
   otp: z.string().regex(/^\d{6}$/, "Enter the 6-digit OTP"),
   pin: z.string().regex(/^\d{4,6}$/, "PIN must be 4 to 6 digits"),
@@ -33,7 +33,9 @@ type RegisterValues = z.infer<typeof registerSchema>;
 export function RegisterPage() {
   const { t, i18n } = useTranslation();
   const [searchParams] = useSearchParams();
-  const initialRole = searchParams.get("role") === "BUYER" ? "BUYER" : "FARMER";
+  const roleParam = searchParams.get("role");
+  const initialRole =
+    roleParam === "BUYER" ? "BUYER" : roleParam === "OPERATOR" ? "OPERATOR" : "FARMER";
   const registerMutation = useRegisterMutation();
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -120,7 +122,7 @@ export function RegisterPage() {
           ? "ta"
           : "en";
     try {
-      await registerMutation.mutateAsync({
+      const created = await registerMutation.mutateAsync({
         full_name: values.full_name,
         role: values.role,
         phone_number: values.phone_number,
@@ -134,7 +136,14 @@ export function RegisterPage() {
         business_name: values.business_name || null,
         buyer_type: values.role === "BUYER" ? "wholesaler" : null,
       });
-      setSuccessMsg(t("auth.registerSuccess"));
+      setSuccessMsg(
+        created.role === "OPERATOR" && !created.is_active
+          ? t(
+              "auth.registerOperatorPendingSuccess",
+              "Operator registration submitted! An administrator must approve your account before you can sign in.",
+            )
+          : t("auth.registerSuccess"),
+      );
     } catch (err) {
       setErrorMsg(err instanceof ApiError ? err.message : t("common.errorTitle"));
     }
@@ -173,8 +182,8 @@ export function RegisterPage() {
             error={errors.role?.message}
             required
           >
-            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t("auth.roleLabel")}>
-              {(["FARMER", "BUYER"] as const).map((roleOption) => {
+            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={t("auth.roleLabel")}>
+              {(["FARMER", "BUYER", "OPERATOR"] as const).map((roleOption) => {
                 const active = selectedRole === roleOption;
                 return (
                   <button
@@ -194,6 +203,14 @@ export function RegisterPage() {
                 );
               })}
             </div>
+            {selectedRole === "OPERATOR" ? (
+              <p className="mt-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
+                {t(
+                  "auth.operatorApprovalNote",
+                  "Operator accounts require admin approval before you can sign in.",
+                )}
+              </p>
+            ) : null}
           </AccessibleFormField>
 
           <AccessibleFormField
@@ -306,7 +323,7 @@ export function RegisterPage() {
                 <Input id="reg-address" {...register("exact_pickup_address")} />
               </AccessibleFormField>
             </div>
-          ) : (
+          ) : selectedRole === "BUYER" ? (
             <div className="grid gap-4 sm:grid-cols-2">
               <AccessibleFormField id="reg-biz" label={t("auth.businessNameLabel")}>
                 <Input id="reg-biz" {...register("business_name")} />
@@ -315,7 +332,7 @@ export function RegisterPage() {
                 <Input id="reg-buyer-district" {...register("district")} />
               </AccessibleFormField>
             </div>
-          )}
+          ) : null}
 
           <Button type="submit" size="lg" className="w-full" disabled={isSubmitting}>
             {t("auth.createAccountButton")}

@@ -238,6 +238,8 @@
     "addressLabel": "पिकअप पता (निजी रखा जाएगा)",
     "businessNameLabel": "व्यवसाय का नाम",
     "createAccountButton": "खाता बनाएँ",
+    "operatorApprovalNote": "ऑपरेटर खातों को साइन इन करने से पहले एडमिन की स्वीकृति आवश्यक है।",
+    "registerOperatorPendingSuccess": "ऑपरेटर पंजीकरण जमा हो गया! साइन इन करने से पहले व्यवस्थापक को आपका खाता स्वीकृत करना होगा।",
     "registerSuccess": "खाता बन गया। अब आप लॉगिन कर सकते हैं।"
   },
   "pwa": {
@@ -490,6 +492,9 @@
     "colShelfLife": "शेल्फ़ लाइफ़",
     "deactivateBtn": "निष्क्रिय करें",
     "activateBtn": "सक्रिय करें",
+    "approveOperatorBtn": "ऑपरेटर स्वीकृत करें",
+    "pendingOperatorsBanner": "{{count}} ऑपरेटर पंजीकरण एडमिन स्वीकृति की प्रतीक्षा में हैं।",
+    "filterPendingOperatorsBtn": "लंबित ऑपरेटर देखें",
     "verifyBuyerBtn": "खरीदार सत्यापित करें",
     "operatorPermissionsTitle": "ऑपरेटर अनुमतियाँ",
     "revokeBtn": "रद्द करें",

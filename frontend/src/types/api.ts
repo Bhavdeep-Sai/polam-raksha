@@ -3305,7 +3305,7 @@ export interface components {
              * Role
              * @enum {string}
              */
-            role: "FARMER" | "BUYER";
+            role: "FARMER" | "BUYER" | "OPERATOR";
             /** Phone Number */
             phone_number: string;
             /** Pin */
