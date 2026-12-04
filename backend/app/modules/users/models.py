@@ -27,6 +27,7 @@ class User(MongoDocument):
     pin_hash: str | None = None
     is_phone_verified: bool = False
     is_active: bool = True
+    operator_approval_status: str | None = None
     failed_pin_attempts: int = Field(default=0, ge=0)
     pin_locked_until: datetime | None = None
     created_at: datetime = Field(default_factory=utc_now)

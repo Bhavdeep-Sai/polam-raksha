@@ -3577,6 +3577,8 @@ export interface components {
             is_active: boolean;
             /** Reason */
             reason: string;
+            /** Approval Status */
+            approval_status?: "PENDING" | "APPROVED" | "REJECTED" | null;
         };
         /**
          * UserRole

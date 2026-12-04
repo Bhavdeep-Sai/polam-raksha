@@ -580,6 +580,7 @@ async def register_user(
             password_hash=None,
             pin_hash=hash_secret(payload.pin),
             is_active=payload.role != UserRole.OPERATOR,
+            operator_approval_status="PENDING" if payload.role == UserRole.OPERATOR else None,
             is_phone_verified=not challenge.is_demo_fallback,
         )
         await db[collections.USERS].insert_one(user.to_mongo(), session=session)
@@ -711,6 +712,12 @@ async def authenticate_pin_user(
 
     if not user.is_active:
         if user.role == UserRole.OPERATOR:
+            if user.operator_approval_status == "REJECTED":
+                raise AppError(
+                    code="operator_registration_rejected",
+                    message="Your operator registration was rejected by an administrator.",
+                    status_code=status.HTTP_403_FORBIDDEN,
+                )
             raise AppError(
                 code="operator_pending_approval",
                 message="Your operator account is pending admin approval.",

@@ -101,6 +101,10 @@ async def list_admin_users(
                 verification_status = bp.verification_status
                 is_restricted = bp.is_restricted
                 reliability_score = bp.reliability_score
+        elif u.role == UserRole.OPERATOR:
+            verification_status = u.operator_approval_status or (
+                "APPROVED" if u.is_active else "PENDING"
+            )
 
         results.append(
             AdminUserSummary(
@@ -154,9 +158,16 @@ async def update_user_status(
             )
 
     previous = user.is_active
+    set_fields: dict[str, Any] = {"is_active": payload.is_active, "updated_at": utc_now()}
+    if user.role == UserRole.OPERATOR:
+        next_approval = payload.approval_status or (
+            "APPROVED" if payload.is_active else user.operator_approval_status
+        )
+        if next_approval is not None:
+            set_fields["operator_approval_status"] = next_approval
     updated_doc = await db[collections.USERS].find_one_and_update(
         {"_id": str(user.id)},
-        {"$set": {"is_active": payload.is_active, "updated_at": utc_now()}},
+        {"$set": set_fields},
         return_document=ReturnDocument.AFTER,
     )
     updated_user = User.from_mongo(updated_doc)
@@ -171,6 +182,7 @@ async def update_user_status(
         metadata={
             "previous_is_active": previous,
             "new_is_active": payload.is_active,
+            "approval_status": updated_user.operator_approval_status,
             "reason": payload.reason,
         },
         ip_address=ip_address,
@@ -182,6 +194,11 @@ async def update_user_status(
         phone_number=updated_user.phone_number,
         role=updated_user.role.value,
         is_active=updated_user.is_active,
+        verification_status=(
+            updated_user.operator_approval_status
+            if updated_user.role == UserRole.OPERATOR
+            else None
+        ),
         created_at=updated_user.created_at,
     )
 

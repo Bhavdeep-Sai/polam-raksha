@@ -22,6 +22,7 @@ class AdminUserSummary(BaseModel):
 class UpdateUserStatusRequest(BaseModel):
     is_active: bool
     reason: str = Field(min_length=3, max_length=300)
+    approval_status: Literal["PENDING", "APPROVED", "REJECTED"] | None = None
 
 
 class VerifyBuyerRequest(BaseModel):

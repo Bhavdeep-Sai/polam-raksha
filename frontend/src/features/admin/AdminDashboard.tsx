@@ -73,14 +73,20 @@ function AdminOperationsView() {
   const [roleFilter, setRoleFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [verificationFilter, setVerificationFilter] = useState("");
-  const [statusTarget, setStatusTarget] = useState<AdminUserSummary | null>(null);
+  const [statusTarget, setStatusTarget] = useState<{
+    user: AdminUserSummary;
+    action: "ACTIVATE" | "DEACTIVATE" | "REJECT_OPERATOR";
+  } | null>(null);
   const [statusReason, setStatusReason] = useState("");
   const [userActionError, setUserActionError] = useState<string | null>(null);
 
   const ov = overviewQuery.data;
 
   const pendingOperators = useMemo(
-    () => (usersQuery.data ?? []).filter((u) => u.role === "OPERATOR" && !u.is_active),
+    () =>
+      (usersQuery.data ?? []).filter(
+        (u) => u.role === "OPERATOR" && !u.is_active && u.verification_status !== "REJECTED",
+      ),
     [usersQuery.data],
   );
 
@@ -114,9 +120,22 @@ function AdminOperationsView() {
       return;
     }
     try {
+      const nextIsActive = statusTarget.action === "ACTIVATE";
+      const approvalStatus =
+        statusTarget.user.role === "OPERATOR"
+          ? statusTarget.action === "REJECT_OPERATOR"
+            ? "REJECTED"
+            : statusTarget.action === "ACTIVATE"
+              ? "APPROVED"
+              : undefined
+          : undefined;
       await updateUserStatus.mutateAsync({
-        userId: statusTarget.id,
-        payload: { is_active: !statusTarget.is_active, reason },
+        userId: statusTarget.user.id,
+        payload: {
+          is_active: nextIsActive,
+          reason,
+          ...(approvalStatus ? { approval_status: approvalStatus } : {}),
+        },
       });
       setStatusTarget(null);
       setStatusReason("");
@@ -330,7 +349,17 @@ function AdminOperationsView() {
                 key: "status",
                 header: t("admin.colStatus", "Status"),
                 render: (u) => (
-                  <StatusBadge status={u.is_active ? "ACTIVE" : "CANCELLED"} />
+                  <StatusBadge
+                    status={
+                      u.is_active
+                        ? "ACTIVE"
+                        : u.role === "OPERATOR" && u.verification_status !== "REJECTED"
+                          ? "PENDING"
+                          : u.verification_status === "REJECTED"
+                            ? "REJECTED"
+                            : "CANCELLED"
+                    }
+                  />
                 ),
               },
               {
@@ -349,7 +378,10 @@ function AdminOperationsView() {
                       disabled={updateUserStatus.isPending}
                       onClick={() => {
                         setUserActionError(null);
-                        setStatusTarget(u);
+                        setStatusTarget({
+                          user: u,
+                          action: u.is_active ? "DEACTIVATE" : "ACTIVATE",
+                        });
                       }}
                     >
                       {u.is_active
@@ -358,6 +390,19 @@ function AdminOperationsView() {
                           ? t("admin.approveOperatorBtn", "Approve Operator")
                           : t("admin.activateBtn", "Activate")}
                     </Button>
+                    {u.role === "OPERATOR" && !u.is_active && u.verification_status !== "REJECTED" ? (
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        disabled={updateUserStatus.isPending}
+                        onClick={() => {
+                          setUserActionError(null);
+                          setStatusTarget({ user: u, action: "REJECT_OPERATOR" });
+                        }}
+                      >
+                        {t("admin.rejectOperatorBtn", "Reject")}
+                      </Button>
+                    ) : null}
                     {u.role === "BUYER" && u.verification_status !== "VERIFIED" ? (
                       <Button
                         size="sm"
@@ -465,15 +510,21 @@ function AdminOperationsView() {
       <ConfirmDialog
         open={statusTarget !== null}
         title={
-          statusTarget?.is_active
-            ? t("admin.confirmDeactivateTitle", "Deactivate User Account")
-            : t("admin.confirmActivateTitle", "Activate User Account")
+          statusTarget?.action === "REJECT_OPERATOR"
+            ? t("admin.confirmRejectOperatorTitle", "Reject Operator Registration")
+            : statusTarget?.action === "DEACTIVATE"
+              ? t("admin.confirmDeactivateTitle", "Deactivate User Account")
+              : statusTarget?.user.role === "OPERATOR" && !statusTarget.user.is_active
+                ? t("admin.confirmApproveOperatorTitle", "Approve Operator Account")
+                : t("admin.confirmActivateTitle", "Activate User Account")
         }
         description={t(
           "admin.confirmStatusDesc",
           "Account status changes are audit-logged and immediately affect protected sessions.",
         )}
-        destructive={Boolean(statusTarget?.is_active)}
+        destructive={
+          statusTarget?.action === "DEACTIVATE" || statusTarget?.action === "REJECT_OPERATOR"
+        }
         onConfirm={() => void handleConfirmUserStatus()}
         onCancel={() => {
           setStatusTarget(null);
