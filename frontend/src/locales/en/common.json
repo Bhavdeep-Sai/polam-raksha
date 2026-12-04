@@ -520,5 +520,10 @@
     "searchCropsPlaceholder": "Search crops...",
     "editBtn": "Edit",
     "editCropTitle": "Edit Crop"
+  },
+  "ivr": {
+    "callBannerTitle": "PolamRaksha IVR Helpline",
+    "callBannerBody": "Call {{phone}} from any keypad phone or smartphone to register produce, check prices, or manage offers in Telugu and English.",
+    "callNow": "Call {{phone}}"
   }
 }

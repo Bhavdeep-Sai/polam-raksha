@@ -15,6 +15,7 @@ import { QuantityDisplay } from "@/components/common/QuantityDisplay";
 import { StatCard } from "@/components/common/StatCard";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { VoicePrompt } from "@/components/common/VoicePrompt";
+import { IvrCallBanner } from "@/components/common/IvrCallBanner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ProduceRegistrationForm } from "@/features/listings/ProduceRegistrationForm";
@@ -129,6 +130,8 @@ function FarmerSellHome() {
         totalAvailableGrams={totalAvailableGrams}
         totalEstimatedFloorPaise={totalEstimatedFloorPaise}
       />
+
+      <IvrCallBanner variant="compact" />
 
       <ProduceRegistrationForm />
     </div>

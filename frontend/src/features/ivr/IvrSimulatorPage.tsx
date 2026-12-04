@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { AccessibleFormField } from "@/components/common/AccessibleFormField";
 import { ErrorState } from "@/components/common/ErrorState";
+import { IvrCallBanner } from "@/components/common/IvrCallBanner";
 import { PageHeader } from "@/components/common/PageHeader";
 import { VoicePrompt } from "@/components/common/VoicePrompt";
 import { Button } from "@/components/ui/button";
@@ -90,6 +91,8 @@ export function IvrSimulatorPage() {
         title="IVR & Keypad Phone Simulator"
         description={t("landing.accessibilityBody")}
       />
+
+      <IvrCallBanner />
 
       {errorMsg ? <ErrorState message={errorMsg} /> : null}
 

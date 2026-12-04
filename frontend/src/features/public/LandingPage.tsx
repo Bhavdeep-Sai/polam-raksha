@@ -18,6 +18,7 @@ import { Link } from "react-router-dom";
 
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
+import { IvrCallBanner } from "@/components/common/IvrCallBanner";
 import { LoadingSkeleton } from "@/components/common/LoadingSkeleton";
 import { ProduceCard } from "@/components/common/ProduceCard";
 import { getLocalizedCropName } from "@/lib/crop";
@@ -263,6 +264,7 @@ export function LandingPage() {
               body={t("landing.channel2Body")}
             />
           </div>
+          <IvrCallBanner variant="compact" className="mt-2" />
         </div>
       </section>
 

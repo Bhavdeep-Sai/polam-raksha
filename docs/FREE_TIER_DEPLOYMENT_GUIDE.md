@@ -32,7 +32,9 @@ IVR_PUBLIC_BASE_URL=https://tablet-sharply-justness.ngrok-free.dev
 
 # Exotel Credentials (keep private in .env)
 EXOTEL_ACCOUNT_SID=polamraksha1
-EXOTEL_APP_ID=1401698
+EXOTEL_APP_ID=1410291
+EXOTEL_EXOPHONE=04045900062
+VITE_IVR_PHONE_NUMBER=04045900062
 EXOTEL_REGION=singapore
 EXOTEL_SUBDOMAIN=api.exotel.com
 ```

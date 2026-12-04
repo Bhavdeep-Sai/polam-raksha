@@ -76,6 +76,7 @@ class Settings(BaseSettings):
     ivr_public_base_url: str | None = None
     exotel_account_sid: str | None = None
     exotel_app_id: str | None = None
+    exotel_exophone: str = "04045900062"
     exotel_region: str = "singapore"
     exotel_api_key: str | None = None
     exotel_api_token: str | None = None

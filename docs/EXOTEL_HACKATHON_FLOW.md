@@ -1,7 +1,8 @@
-# Exotel Hackathon IVR Flow Guide (`PolamRaksha-Dynamic-Test`)
+# Exotel Hackathon IVR Flow Guide (`PolamRaksha IVR`)
 
-**Exotel Application:** `PolamRaksha-Dynamic-Test`  
-**App ID:** `1401698`  
+**Exotel Application:** `PolamRaksha IVR`  
+**App ID:** `1410291`  
+**Primary Exophone:** `04045900062`  
 **Account SID:** `polamraksha1` (`https://api.exotel.com`, Singapore)  
 **Active Mode Flags (`.env`):**
 

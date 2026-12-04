@@ -604,7 +604,9 @@ IVR_PUBLIC_BASE_URL=https://tablet-sharply-justness.ngrok-free.dev
 # Local OTP (for isolated local testing only; set exotel_sms after DLT approval)
 OTP_PROVIDER=local_dev
 EXOTEL_ACCOUNT_SID=<your-account-sid>
-EXOTEL_APP_ID=<your-app-id>
+EXOTEL_APP_ID=1410291
+EXOTEL_EXOPHONE=04045900062
+VITE_IVR_PHONE_NUMBER=04045900062
 EXOTEL_API_KEY=<your-api-key>
 EXOTEL_API_TOKEN=<your-api-token>
 ```
@@ -624,14 +626,14 @@ EXOTEL_API_TOKEN=<your-api-token>
 | **Frontend Unit Tests** | `cd frontend && npm test` | **11 passed** (3 files) |
 | **Frontend & PWA Build** | `cd frontend && npm run build` | **Passed** (`dist/sw.js`, 104 precache entries) |
 | **Playwright E2E** | `cd frontend && npx playwright test` | Spec present (`polamraksha.spec.ts`); requires live servers, not run in final sandboxed pass |
-| **Live Exotel Phone Calls** | Real call to Exotel App `1401698` | PIN auth & Option 1 Sell Produce live-verified previously; post-optimization latency & Option 2 Switch Case branches pending fresh live call |
+| **Live Exotel Phone Calls** | Real call to Exotel App `1410291` (`04045900062`) | PIN auth & Option 1 Sell Produce live-verified previously; post-optimization latency & Option 2 Switch Case branches pending fresh live call |
 
 ---
 
 ## 29. Demonstration Guide for Hackathon Judges
 
 1. **Setup:** Start the 5 terminals (Section 25) and run `scripts/seed_demo.py --confirm-demo` (or create fresh accounts via `/register`).
-2. **Keypad Phone Demo:** Call the Exotel number → enter Farmer PIN `#` → press `1` → select Crop (`1` Tomato) → enter quantity & reserve price → confirm → show the newly created listing immediately on the Farmer & Buyer dashboards.
+2. **Keypad Phone Demo:** Call the PolamRaksha IVR number (`04045900062`) → enter Farmer PIN `#` → press `1` → select Crop (`1` Tomato) → enter quantity & reserve price → confirm → show the newly created listing immediately on the Farmer & Buyer dashboards.
 3. **Buyer Bidding & OR-Tools Allocation:** Log in as Buyer → filter produce → place bid with collection ETA & transport responsibility → close auction / run allocation → show Farmer Approval → Buyer Confirmation → Order Collection & Payment Reporting.
 4. **Assisted Operator & Multilingual PWA:** Switch UI between Telugu, English, Hindi, and Tamil; demonstrate mobile responsive view and Operator consent-based onboarding.
 

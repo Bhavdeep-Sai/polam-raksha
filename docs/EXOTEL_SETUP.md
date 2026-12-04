@@ -14,7 +14,8 @@ IVR_WEBHOOK_SECRET=<your-strong-random-webhook-secret>
 
 # Exotel Account & Singapore Region
 EXOTEL_ACCOUNT_SID=polamraksha1
-EXOTEL_APP_ID=1401583
+EXOTEL_APP_ID=1410291
+EXOTEL_EXOPHONE=04045900062
 EXOTEL_REGION=singapore
 EXOTEL_SUBDOMAIN=api.exotel.com
 EXOTEL_API_KEY=<your-exotel-api-key>
@@ -136,8 +137,8 @@ flowchart LR
 ## 6. Live Physical Call Milestone Verification
 
 1. Ensure a test farmer exists in MongoDB with your calling phone number (`+91XXXXXXXXXX`) and known 4-digit PIN (register via `http://localhost:5173/register`).
-2. Start Terminals 1–5 above and point Exotel App `1401583` (or your duplicated test flow) to the Cloudflare Tunnel URL.
-3. Call your Exophone from your phone -> enter PIN `#` -> press `1` (Sell) -> `1` (Tomato) -> `50#` (50 kg) -> `25#` (₹25/kg) -> `3` (12h deadline) -> `1` (Confirm).
+2. Start Terminals 1–5 above and point Exotel App `1410291` (`PolamRaksha IVR`, Exophone `04045900062`) to the tunnel URL.
+3. Call `04045900062` from your phone -> enter PIN `#` -> press `1` (Sell) -> `1` (Tomato) -> `50#` (50 kg) -> `25#` (₹25/kg) -> `3` (12h deadline) -> `1` (Confirm).
 4. Verify the new 50 kg Tomato listing appears immediately in MongoDB and on the Buyer Dashboard at `http://localhost:5173/buyer`.
 
 ## 7. Exotel Trial Restrictions & Troubleshooting

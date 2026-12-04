@@ -115,6 +115,17 @@ async def get_prompt_catalog() -> list[dict[str, str]]:
     ]
 
 
+@router.get("/config", summary="Get public IVR calling number configuration")
+async def get_ivr_config(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, str | None]:
+    return {
+        "calling_number": settings.exotel_exophone,
+        "app_name": "PolamRaksha IVR",
+        "app_id": settings.exotel_app_id,
+    }
+
+
 @router.post(
     "/sessions",
     response_model=IvrSessionResponse,
